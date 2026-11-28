@@ -356,6 +356,38 @@ export interface Assignment {
   progress: SessionProgress | null
   /** A finished test: correct answers out of the questions. */
   result: { correct: number; total: number } | null
+  /** Prepared from the school's Bakaláři (new homework / a weak mark); absent or null = the parent gave it. */
+  origin?: AssignmentOrigin | null
+  /** Homework: the day it is due (YYYY-MM-DD, the school's calendar day). */
+  due_on?: string | null
+}
+
+export type AssignmentOrigin = 'homework' | 'mark'
+
+/** ok — reading normally; login_needed — sign in again; unreachable — the school didn't answer lately. */
+export type BakalariState = 'ok' | 'login_needed' | 'unreachable'
+
+/** GET /parent/bakalari — the learner's school Bakaláři, connected from a parent's device. */
+export interface BakalariStatus {
+  connected: boolean
+  /** The school's Bakaláři host ("bakalari.zs-example.cz"). */
+  school: string | null
+  /** Its full address (to sign in again). */
+  school_url: string | null
+  state: BakalariState | null
+  /** Homework and marks are being read right now. */
+  syncing: boolean
+  last_ok_at: string | null
+  /** The last 30 days: tasks prepared from it, and items left out (too little to go on). */
+  prepared: number
+  skipped: number
+}
+
+/** A school from Bakaláři's public directory (GET /parent/bakalari/schools). */
+export interface BakalariSchool {
+  name: string
+  town: string
+  url: string
 }
 
 /** POST /parent/assignments — the sanitizer's decision; `assignment` when it went ahead. */

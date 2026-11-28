@@ -22,6 +22,11 @@ vi.mock('@/lib/api', async (importOriginal) => {
       parentRemoveAssignment: vi.fn(),
       getSummary: vi.fn(),
       getParentCode: vi.fn(),
+      // The child's school Bakaláři card (its own spec covers it): not connected.
+      parentBakalari: vi.fn(async () => ({
+        connected: false, school: null, school_url: null, state: null, syncing: false,
+        last_ok_at: null, prepared: 0, skipped: 0,
+      })),
     },
   }
 })

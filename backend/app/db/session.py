@@ -94,6 +94,9 @@ _ADDITIVE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("quiz_attempts", "last_active_at", "ALTER TABLE quiz_attempts ADD COLUMN last_active_at DATETIME"),
     # Why a generation failed (busy | unavailable | budget | failed), for the loading screen.
     ("learning_requests", "error_code", "ALTER TABLE learning_requests ADD COLUMN error_code VARCHAR(16)"),
+    # Tasks prepared from the school's Bakaláři: where from, and the homework's due day.
+    ("assignments", "origin", "ALTER TABLE assignments ADD COLUMN origin VARCHAR(12)"),
+    ("assignments", "due_on", "ALTER TABLE assignments ADD COLUMN due_on DATE"),
 )
 
 # Before the unique (attempt, item) answer index can be built on a database that predates it, drop

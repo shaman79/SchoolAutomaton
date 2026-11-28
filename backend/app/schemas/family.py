@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field
@@ -52,6 +52,9 @@ class AssignmentOut(AppModel):
     status: AssignmentStatus
     progress: SessionProgress | None = None  # the learner's position once opened
     result: AssignmentResult | None = None  # test, once finished
+    # Prepared from the school's Bakaláři ("homework" / "mark"); None = the parent gave it.
+    origin: Literal["homework", "mark"] | None = None
+    due_on: date | None = None  # homework: the day it is due
 
 
 class AssignIn(StrictModel):

@@ -8,9 +8,9 @@ learner's OWN device (resume code) show it again, e.g. for a second parent."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db.base import Base, utcnow
@@ -48,3 +48,8 @@ class Assignment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     # The parent took it back: gone from the learner's home screen and the parent's list.
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Where it came from when not typed by the parent: "homework" / "mark" from the school's
+    # Bakaláři (models/bakalari.py). None = the parent gave it.
+    origin: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    # Homework: the day it is due (shown with the task).
+    due_on: Mapped[date | None] = mapped_column(Date, nullable=True)

@@ -107,8 +107,16 @@ async def touch(db: AsyncSession, link: ParentLink, now: datetime | None = None)
 
 # --------------------------------------------------------------------------- tasks
 async def add_assignment(
-    db: AsyncSession, profile: Profile, *, request_id: str, mode: str, intent: StructuredIntent
+    db: AsyncSession,
+    profile: Profile,
+    *,
+    request_id: str,
+    mode: str,
+    intent: StructuredIntent,
+    origin: str | None = None,
+    due_on: date | None = None,
 ) -> Assignment:
+    """``origin``/``due_on``: a task prepared from the school's Bakaláři (services/bakalari_service)."""
     row = Assignment(
         profile_id=profile.id,
         request_id=request_id,
@@ -116,6 +124,8 @@ async def add_assignment(
         title=intent.topic[:160],
         subject=intent.subject.value,
         created_at=utcnow(),
+        origin=origin,
+        due_on=due_on,
     )
     db.add(row)
     await db.flush()
@@ -227,6 +237,8 @@ async def _views(
                 status=_status(lr, progress, done),
                 progress=progress,
                 result=result,
+                origin=a.origin if a.origin in ("homework", "mark") else None,
+                due_on=a.due_on,
             )
         )
     return out

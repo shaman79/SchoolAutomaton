@@ -8,6 +8,7 @@ from .routes import (
     admin,
     answers,
     assets,
+    bakalari,
     lessons,
     parent,
     profiles,
@@ -25,4 +26,5 @@ api_router.include_router(answers.router)
 api_router.include_router(review.router)
 api_router.include_router(assets.router)
 api_router.include_router(parent.router)
+api_router.include_router(bakalari.router)
 api_router.include_router(admin.router)
