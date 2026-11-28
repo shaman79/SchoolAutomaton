@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .admin import AdminUser, AppSetting, GenerationUsage
+from .bakalari import BakalariItem, BakalariLink
 from .content import (
     AssetsRef,
     Concept,
@@ -27,6 +28,8 @@ __all__ = [
     "AdminUser",
     "AppSetting",
     "GenerationUsage",
+    "BakalariItem",
+    "BakalariLink",
     "AssetsRef",
     "Concept",
     "ConceptEdge",

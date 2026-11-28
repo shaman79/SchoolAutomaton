@@ -7,14 +7,15 @@
  * tapping does ("Continue" / "Start" / "Getting ready…"). A ready task opens the lesson/quiz; one
  * still being prepared — or that couldn't be — goes through the loading screen, which waits for it or
  * tries again. Started ones come first, then in the order given. Three rows show; the rest fold away,
- * so the box for something new stays in reach.
+ * so the box for something new stays in reach. Homework prepared from the school's Bakaláři says
+ * when it is due.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SaButton from '@/components/common/SaButton.vue'
 import SaIcon from '@/components/common/SaIcon.vue'
-import { displayTitle, progressLabel, subjectLabel } from '@/lib/format'
+import { displayTitle, dueLabel, progressLabel, subjectLabel } from '@/lib/format'
 import type { Assignment, Mode, SessionProgress } from '@/types/session'
 
 const props = defineProps<{ tasks: Assignment[] }>()
@@ -26,6 +27,8 @@ interface Row {
   title: string
   mode: Mode
   subject: string | null
+  /** Homework from the school's Bakaláři: "Homework due Friday". */
+  due: string
   progress: SessionProgress | null
   kind: 'continue' | 'start' | 'preparing' | 'failed'
   to: { name: string; params: { sessionId: string } }
@@ -44,6 +47,7 @@ const rows = computed<Row[]>(() => {
       title: displayTitle(a.title) || t('history.untitled'),
       mode: a.mode,
       subject: a.subject,
+      due: a.origin === 'homework' && a.due_on ? t('tasks.homework_due', { when: dueLabel(a.due_on) }) : '',
       progress: null,
     }
     if (a.status === 'started') {
@@ -90,6 +94,7 @@ function percent(p: SessionProgress): number {
               <span class="sa-wait__badge">{{ t(r.mode === 'test' ? 'history.mode_test' : 'history.mode_study') }}</span>
               <span v-if="r.progress">{{ progressLabel({ mode: r.mode, progress: r.progress }) }}</span>
               <span v-else-if="r.kind === 'failed'">{{ t('tasks.failed_hint') }}</span>
+              <span v-else-if="r.due">{{ r.due }}</span>
               <span v-else-if="r.subject">{{ subjectLabel(r.subject) }}</span>
             </span>
             <span v-if="r.progress" class="sa-wait__bar" aria-hidden="true">

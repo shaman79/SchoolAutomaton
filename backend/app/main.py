@@ -7,6 +7,7 @@ not-yet-built module stubs degrade cleanly during parallel implementation."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -83,7 +84,24 @@ async def lifespan(app: FastAPI):
         "SchoolAutomaton backend ready (env=%s, model=%s, sanitizer=%s)",
         settings.env, settings.model_id, settings.sanitizer_model_id,
     )
-    yield
+    sync_round = _start_bakalari_round()
+    try:
+        yield
+    finally:
+        if sync_round is not None:
+            sync_round.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await sync_round
+
+
+def _start_bakalari_round() -> asyncio.Task | None:
+    """Connected learners' homework and marks are read every few hours (services/bakalari_service).
+    Not under tests, which drive a sync themselves."""
+    if settings.env.lower() == "test" or settings.bakalari_sync_minutes <= 0:
+        return None
+    from .services.bakalari_service import run_periodic  # noqa: PLC0415
+
+    return asyncio.get_running_loop().create_task(run_periodic())
 
 
 async def _load_admin_settings() -> None:

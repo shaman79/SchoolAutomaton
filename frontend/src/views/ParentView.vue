@@ -5,7 +5,8 @@
  *  - "This device" (when this device has its own learner — most likely the child's): the overview
  *    of its learning, and the parent code that lets a parent follow it from their own phone.
  *  - Each child followed from this phone by their parent code (stores/parent — kept only here, with
- *    the name the parent gives them): their tasks (give one, see where each is) and their overview.
+ *    the name the parent gives them): their tasks (give one, see where each is), their school's
+ *    Bakaláři (homework and weak marks become tasks by themselves) and their overview.
  *  - "+ Add a child": the steps and the code field. A shared link (`/parent?code=…`) adds the child
  *    at once (the code leaves the address bar first); the child's own resume code is recognised and
  *    refused with what to do instead (it would let the parent learn AS the child).
@@ -26,6 +27,7 @@ import SaMenu, { type MenuItem } from '@/components/common/SaMenu.vue'
 import { toast } from '@/components/common/useToasts'
 import AssignmentComposer from '@/components/parents/AssignmentComposer.vue'
 import AssignmentList from '@/components/parents/AssignmentList.vue'
+import BakalariCard from '@/components/parents/BakalariCard.vue'
 import ParentCodeCard from '@/components/parents/ParentCodeCard.vue'
 import ParentSummaryPanel from '@/components/parents/ParentSummaryPanel.vue'
 import PeriodSwitch from '@/components/parents/PeriodSwitch.vue'
@@ -284,6 +286,12 @@ async function refreshTasks(): Promise<void> {
 }
 onBeforeUnmount(stopPoll)
 
+/** The school's Bakaláři was just read: new tasks may be there (and being prepared). */
+function onBakalariSynced(): void {
+  pollUntil = Date.now() + TASK_POLL_FOR_MS
+  void refreshTasks()
+}
+
 // Back on this tab after a while: the child may have done something meanwhile.
 const visibility = useDocumentVisibility()
 watch(visibility, (v) => {
@@ -459,6 +467,9 @@ watch(() => parent.period, loadSummary)
             />
             <p v-else-if="!composerOpen" class="sa-pview__muted">{{ t('parent.tasks_empty') }}</p>
           </section>
+
+          <!-- The school's Bakaláři: homework and weak marks become tasks by themselves -->
+          <BakalariCard :key="child.id" :code="child.code" @synced="onBakalariSynced" @revoked="markRevoked" />
 
           <!-- The overview, for the period chosen right here -->
           <section class="sa-pview__overview" aria-labelledby="sa-pview-overview">

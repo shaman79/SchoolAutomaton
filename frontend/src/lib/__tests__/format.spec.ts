@@ -96,6 +96,25 @@ describe('dayLabel', () => {
   })
 })
 
+describe('dueLabel', () => {
+  afterEach(() => setLocale('en'))
+
+  it('says when homework is due: today, tomorrow, the weekday this week, else a date', async () => {
+    const { dueLabel } = await import('@/lib/format')
+    const now = new Date(2026, 10, 25, 21, 0) // Wednesday evening
+    expect(dueLabel('2026-11-25', now)).toBe('due today')
+    expect(dueLabel('2026-11-24', now)).toBe('due today') // past: still today's
+    expect(dueLabel('2026-11-26', now)).toBe('due tomorrow')
+    expect(dueLabel('2026-11-27', now)).toBe('due Friday')
+    setLocale('cs')
+    expect(dueLabel('2026-11-26', now)).toBe('na zítra')
+    expect(dueLabel('2026-11-28', now)).toBe('na sobotu')
+    expect(dueLabel('2026-12-03', now)).toBe('na 3. 12.')
+    expect(dueLabel(null, now)).toBe('')
+    expect(dueLabel('2026-12-03T00:00:00', now)).toBe('')
+  })
+})
+
 describe('displayTitle', () => {
   it('drops a bracketed note that only restates the title, and capitalizes it', () => {
     expect(displayTitle('zlomky na obrázcích (vysvětlení zlomků pomocí obrázků)')).toBe(

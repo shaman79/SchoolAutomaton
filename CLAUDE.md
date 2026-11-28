@@ -10,7 +10,7 @@ Full design detail in [docs/architecture-design.json](docs/architecture-design.j
 ## Layout
 ```
 backend/    FastAPI app (app/core, app/db, app/models, app/schemas, app/api, app/sanitization,
-            app/llm, app/visuals, app/services, app/data); tests/; alembic/
+            app/llm, app/visuals, app/services, app/integrations, app/data); tests/; alembic/
 frontend/   Vue 3 + Vite + TS SPA (src/{views,components,stores,composables,lib,types,style,locales})
 infra/      Docker Compose, Dockerfiles, nginx, deploy/update scripts
 docs/       architecture-design.json, research digest
@@ -24,8 +24,9 @@ data/        (gitignored) SQLite db + content-hashed visual cache  (Docker named
 - Env: copy `.env.example` → `.env`, set `ANTHROPIC_API_KEY`, `REPLICATE_API_TOKEN`, `APP_SECRET`, `ADMIN_*`.
 
 ## Non-negotiable invariants
-1. **One-way flow:** raw student text is untrusted; generators/visuals receive only the validated
-   `StructuredIntent` — never raw text. (`tests/test_no_raw_leak.py`.)
+1. **One-way flow:** raw student text is untrusted — and so is a parent's task text and anything read
+   from Bakaláři (teacher-written); generators/visuals receive only the validated `StructuredIntent` —
+   never raw text. (`tests/test_no_raw_leak.py`.)
 2. **All LLM/Replicate output is untrusted:** server sanitizes SVG (lxml); client DOMPurifies markdown+SVG;
    strict CSP. Quiz answers/explanations are server-only until the grading endpoint reveals them.
 3. **FSRS-6 (`py-fsrs`) is the only scheduler;** mastery is *derived* from FSRS retrievability (no second

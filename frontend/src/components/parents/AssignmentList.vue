@@ -16,7 +16,7 @@ import { toast } from '@/components/common/useToasts'
 import { api } from '@/lib/api'
 import { ApiError } from '@/lib/apiError'
 import { parentErrorKey } from '@/lib/errors'
-import { dayLabel, displayTitle, progressLabel } from '@/lib/format'
+import { dayLabel, displayTitle, dueLabel, progressLabel } from '@/lib/format'
 import type { Assignment, AssignmentStatus } from '@/types/session'
 
 const props = defineProps<{ code: string; tasks: Assignment[] }>()
@@ -62,6 +62,15 @@ function statusText(a: Assignment): string {
     default:
       return t(`parent.status.${a.status}`)
   }
+}
+
+/** A task prepared from the school's Bakaläři: "From Bakaláři · homework due Friday". */
+function originText(a: Assignment): string {
+  if (a.origin === 'homework') {
+    const when = dueLabel(a.due_on)
+    return when ? t('parent.bakalari.from_homework_due', { when }) : t('parent.bakalari.from_homework')
+  }
+  return a.origin === 'mark' ? t('parent.bakalari.from_mark') : ''
 }
 
 function menu(a: Assignment): MenuItem[] {
@@ -123,6 +132,7 @@ async function remove(a: Assignment): Promise<void> {
               <SaIcon :name="ICON[a.status]" :size="16" />
               <span>{{ statusText(a) }}</span>
             </p>
+            <p v-if="a.origin" class="sa-alist__origin">{{ originText(a) }}</p>
           </div>
           <SaMenu :items="menu(a)" :label="t('parent.more_for', { name: displayTitle(a.title) })" />
         </div>
@@ -166,6 +176,7 @@ async function remove(a: Assignment): Promise<void> {
                 <SaIcon name="check" :size="16" />
                 <span>{{ statusText(a) }}</span>
               </p>
+              <p v-if="a.origin" class="sa-alist__origin">{{ originText(a) }}</p>
             </div>
             <SaMenu :items="menu(a)" :label="t('parent.more_for', { name: displayTitle(a.title) })" />
           </div>
@@ -239,6 +250,13 @@ async function remove(a: Assignment): Promise<void> {
 }
 .sa-alist__status :deep(svg) {
   margin-top: 0.15rem;
+}
+/* Lined up under the status text (past its icon). */
+.sa-alist__origin {
+  margin: 0.1rem 0 0 calc(16px + 0.35rem);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
 }
 .sa-alist__row[data-status='failed'] .sa-alist__status {
   color: var(--color-ink);
