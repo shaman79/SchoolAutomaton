@@ -46,8 +46,8 @@ it('creates a code and shows it with its QR code and link', async () => {
   expect(w.text()).toContain(t('parent_code.intro'))
   await button(w, t('parent_code.create'))!.trigger('click')
   await flushPromises()
-  expect(w.find('.sa-pcode__value').text()).toBe('ABCDE-FGHJK')
-  const qr = w.find('.sa-pcode__qr img')
+  expect(w.find('.sa-pshare__value').text()).toBe('ABCDE-FGHJK')
+  const qr = w.find('.sa-pshare__qr img')
   expect(atob(qr.attributes('src')!.split(',')[1])).toBe(`${window.location.origin}/parent?code=ABCDE-FGHJK`)
   expect(w.text()).toContain(t('parent_code.never_used'))
   await button(w, t('parent_code.share'))!.trigger('click')
@@ -74,7 +74,7 @@ it('replaces the code only after asking', async () => {
   expect(w.text()).toContain(t('parent_code.new_confirm'))
   await button(w, t('parent_code.new_yes'))!.trigger('click')
   await flushPromises()
-  expect(w.find('.sa-pcode__value').text()).toBe('ZZZZZ-ZZZZZ')
+  expect(w.find('.sa-pshare__value').text()).toBe('ZZZZZ-ZZZZZ')
 })
 
 it('stops sharing only after asking', async () => {

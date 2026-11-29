@@ -2,8 +2,9 @@
  * "For parents" (/parent), the one place for parents: add a child from the shared link (the code
  * leaves the address bar), refuse the child's own learning code, give a task and follow it until
  * it's ready, turn a weak topic into a quiz task, switch the period, fold finished tasks away, keep
- * rarer actions behind "⋯", say plainly when a code stopped working — and on the child's own device,
- * show its overview with the parent code.
+ * rarer actions behind "⋯", show a followed child's code again for another device, say plainly when a
+ * code stopped working — and on the child's own device, show its overview with the parent code (and,
+ * at the top, the way to enter one for a child followed from here).
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
@@ -31,8 +32,16 @@ vi.mock('@/lib/api', async (importOriginal) => {
   }
 })
 
+// The QR / share sheet / clipboard, as a browser would do them.
+vi.mock('@/lib/share', () => ({
+  qrDataUrl: vi.fn(async (url: string) => `data:image/png;base64,${btoa(url)}`),
+  shareOrCopy: vi.fn(async () => 'copied'),
+  writeClipboard: vi.fn(async () => true),
+}))
+
 import { i18n } from '@/i18n'
 import { ApiError, api, setResumeCode } from '@/lib/api'
+import { shareOrCopy, writeClipboard } from '@/lib/share'
 import { useParentStore } from '@/stores/parent'
 import type { Assignment, ParentSummary } from '@/types/session'
 import ParentView from '@/views/ParentView.vue'
@@ -291,13 +300,48 @@ it("on the child's own device: its overview and the parent code, no tabs while t
   expect(mocked.parentSummary).not.toHaveBeenCalled()
   // The review can be started right here (it is the child's own device).
   expect(w.text()).toContain(t('daily.cta'))
-  // Following another child is one tap away, and the steps name what is on screen.
-  await button(w, t('parent.follow_other')).trigger('click')
+  // Entering a parent code (a parent on a shared computer) is at the top, before this device's own code.
+  const have = button(w, t('parent.have_code'))
+  expect(have.element.closest('header')).not.toBeNull()
+  await have.trigger('click')
   await flushPromises()
+  expect(document.activeElement?.id).toBe('sa-parent-code')
   expect(w.text()).toContain(t('parent.add_step_1', { settings: t('a11y.settings'), overview: t('parent.title') }))
+  // …and says where the code is when the child is already followed on another device.
+  expect(w.text()).toContain(t('parent.add_from_other', { other: t('parent.other_device') }))
   await button(w, t('parent.add_cancel')).trigger('click')
   await flushPromises()
   expect(w.text()).toContain(t('parent_code.title'))
+})
+
+it("shows a followed child's code again, to follow them on a computer or another phone too", async () => {
+  follow()
+  const { w } = await mountAt()
+  expect(w.find('.sa-pshare').exists()).toBe(false)
+  await pick(w, t('parent.more_for', { name: 'Anička' }), t('parent.other_device'))
+  expect(w.find('.sa-pshare__value').text()).toBe('ABCDE-FGHJK')
+  const link = `${window.location.origin}/parent?code=ABCDE-FGHJK`
+  expect(atob(w.find('.sa-pshare__qr img').attributes('src')!.split(',')[1])).toBe(link)
+  expect(w.text()).toContain(window.location.host) // where to open it on the computer
+  expect(document.activeElement?.id).toBe('sa-pview-share')
+  await button(w, t('parent_code.copy')).trigger('click')
+  await flushPromises()
+  expect(writeClipboard).toHaveBeenCalledWith('ABCDE-FGHJK')
+  await button(w, t('parent_code.share')).trigger('click')
+  await flushPromises()
+  expect(shareOrCopy).toHaveBeenCalledWith(expect.objectContaining({ url: link }))
+  await button(w, t('common.done')).trigger('click')
+  await flushPromises()
+  expect(w.find('.sa-pshare').exists()).toBe(false)
+})
+
+it('a code that stopped working is not offered for another device', async () => {
+  const store = follow()
+  store.children[0].revoked = true
+  const { w } = await mountAt()
+  await w.find(`button[aria-label="${t('parent.more_for', { name: 'Anička' })}"]`).trigger('click')
+  await flushPromises()
+  expect(w.findAll('button').some((b) => b.text().trim() === t('parent.other_device'))).toBe(false)
 })
 
 it('tabs appear once there is more than one: this device and each child', async () => {
@@ -306,6 +350,7 @@ it('tabs appear once there is more than one: this device and each child', async 
   const { w } = await mountAt()
   const tabs = w.find('nav').findAll('button').map((b) => b.text().trim())
   expect(tabs).toEqual([t('parent.device_tab'), 'Anička', t('parent.add_another')])
+  expect(w.text()).not.toContain(t('parent.have_code')) // the tabs carry it
   expect(w.find('h1').text()).toBe('Anička') // the remembered choice
   await button(w, t('parent.device_tab')).trigger('click')
   await flushPromises()
