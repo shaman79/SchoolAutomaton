@@ -11,8 +11,10 @@
  *    at once (the code leaves the address bar first); the child's own resume code is recognised and
  *    refused with what to do instead (it would let the parent learn AS the child).
  *
- * Tabs show only when there is more than one of the above. A child's rarer actions (rename, remove
- * from this phone, add another) sit behind the "⋯" by their name. While a task is being prepared its
+ * Tabs show only when there is more than one of the above; with just this device, "I have a parent
+ * code" sits at the top. A child's rarer actions (rename, follow on another device — the code again as
+ * QR / code to type / link, for a computer or a second phone —, remove from this device, add another)
+ * sit behind the "⋯" by their name. While a task is being prepared its
  * status refreshes every few seconds. Mobile-first, WCAG 2.2 AA, reduced-motion aware.
  */
 import { useDocumentVisibility } from '@vueuse/core'
@@ -29,6 +31,7 @@ import AssignmentComposer from '@/components/parents/AssignmentComposer.vue'
 import AssignmentList from '@/components/parents/AssignmentList.vue'
 import BakalariCard from '@/components/parents/BakalariCard.vue'
 import ParentCodeCard from '@/components/parents/ParentCodeCard.vue'
+import ParentCodeShare from '@/components/parents/ParentCodeShare.vue'
 import ParentSummaryPanel from '@/components/parents/ParentSummaryPanel.vue'
 import PeriodSwitch from '@/components/parents/PeriodSwitch.vue'
 import { useReducedMotion } from '@/composables/useReducedMotion'
@@ -173,6 +176,8 @@ const state = ref<'loading' | 'ready' | 'failed'>('loading')
 const summaryLoading = ref(false)
 const composerOpen = ref(false)
 const confirmRemoveChild = ref(false)
+/** The child's code shown again, to follow them on another device too. */
+const sharing = ref(false)
 // Bumped on every tab switch: answers for a tab no longer on screen are dropped.
 let tabSeq = 0
 let summarySeq = 0
@@ -201,6 +206,7 @@ async function loadTab(): Promise<void> {
   stopPoll()
   composerOpen.value = false
   confirmRemoveChild.value = false
+  sharing.value = false
   info.value = null
   summary.value = null
   tasks.value = []
@@ -331,7 +337,20 @@ function onRemoved(id: number): void {
   tasks.value = tasks.value.filter((a) => a.id !== id)
 }
 
-// ------------------------------------------------------------------ this phone: rename / remove
+// ------------------------------------------------------------------ this device: rename / share / remove
+const shareHeading = ref<HTMLElement | null>(null)
+const otherDeviceHow = computed(() =>
+  t('parent.other_device_how', { site: window.location.host, parents: t('parent.title') }),
+)
+
+async function openShare(): Promise<void> {
+  confirmRemoveChild.value = false
+  sharing.value = true
+  await nextTick()
+  shareHeading.value?.focus({ preventScroll: true })
+  shareHeading.value?.scrollIntoView({ behavior: reduced.value ? 'auto' : 'smooth', block: 'nearest' })
+}
+
 function removeChild(): void {
   if (child.value) parent.remove(child.value.id)
   confirmRemoveChild.value = false
@@ -341,6 +360,7 @@ const childMenu = computed<MenuItem[]>(() => {
   const c = child.value
   if (!c) return []
   const items: MenuItem[] = [{ label: t('parent.rename'), action: () => void startNaming(c.id) }]
+  if (!c.revoked) items.push({ label: t('parent.other_device'), action: () => void openShare() })
   if (!showTabs.value) items.push({ label: t('parent.add_another'), action: () => void openAdd() })
   items.push({ label: t('parent.remove_child'), action: () => (confirmRemoveChild.value = true), danger: true })
   return items
@@ -420,6 +440,16 @@ watch(() => parent.period, loadSummary)
             <SaButton variant="ghost" size="sm" @click="confirmRemoveChild = false">{{ t('parent.keep') }}</SaButton>
           </div>
         </div>
+        <!-- The code again, for a computer or a second phone -->
+        <section v-if="sharing && !child.revoked" class="sa-card sa-pview__share" aria-labelledby="sa-pview-share">
+          <h2 id="sa-pview-share" ref="shareHeading" class="sa-pview__h2" tabindex="-1">
+            {{ t('parent.other_device') }}
+          </h2>
+          <ParentCodeShare :code="child.code" :caption="otherDeviceHow" />
+          <SaButton variant="ghost" size="sm" class="sa-pview__share-done" @click="sharing = false">
+            {{ t('common.done') }}
+          </SaButton>
+        </section>
       </header>
 
       <!-- The code stopped working -->
@@ -496,6 +526,10 @@ watch(() => parent.period, loadSummary)
       <header class="sa-pview__head sa-pview__head--center">
         <h1 class="sa-pview__title">{{ t('parent.title') }}</h1>
         <p class="sa-pview__sub">{{ t('parent.device_sub') }}</p>
+        <!-- A parent on a shared computer: following their child here is the first thing they look for. -->
+        <SaButton v-if="!showTabs" variant="ghost" size="sm" icon="users" class="sa-pview__have" @click="openAdd">
+          {{ t('parent.have_code') }}
+        </SaButton>
       </header>
 
       <ParentCodeCard />
@@ -517,10 +551,6 @@ watch(() => parent.period, loadSummary)
           :aria-busy="summaryLoading"
         />
       </section>
-
-      <SaButton v-if="!showTabs" variant="subtle" size="sm" icon="users" class="sa-pview__other" @click="openAdd">
-        {{ t('parent.follow_other') }}
-      </SaButton>
     </template>
 
     <!-- ============================================================ add a child -->
@@ -537,6 +567,7 @@ watch(() => parent.period, loadSummary)
           <li>{{ t('parent.add_step_2', { create: t('parent_code.create') }) }}</li>
           <li>{{ t('parent.add_step_3') }}</li>
         </ol>
+        <p class="sa-pview__muted">{{ t('parent.add_from_other', { other: t('parent.other_device') }) }}</p>
         <form class="sa-pview__form" @submit.prevent="addChild()">
           <label for="sa-parent-code" class="sa-pview__label">{{ t('parent.code_label') }}</label>
           <input
@@ -762,7 +793,19 @@ watch(() => parent.period, loadSummary)
   margin: 0;
   line-height: 1.45;
 }
-.sa-pview__other {
+.sa-pview__have {
   align-self: center;
+}
+.sa-pview__share {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.1rem;
+}
+.sa-pview__share h2:focus {
+  outline: none; /* moved there for screen readers; the card itself shows where it is */
+}
+.sa-pview__share-done {
+  align-self: flex-start;
 }
 </style>
