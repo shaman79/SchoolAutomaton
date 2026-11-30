@@ -7,9 +7,10 @@
  *  - Each child followed from this phone by their parent code (stores/parent — kept only here, with
  *    the name the parent gives them): their tasks (give one, see where each is), their school's
  *    Bakaláři (homework and weak marks become tasks by themselves) and their overview.
- *  - "+ Add a child": the steps and the code field. A shared link (`/parent?code=…`) adds the child
- *    at once (the code leaves the address bar first); the child's own resume code is recognised and
- *    refused with what to do instead (it would let the parent learn AS the child).
+ *  - "+ Add a child": the steps and the code field (upper case and the dash put in as it is typed;
+ *    a pasted link gives its code). A shared link (`/parent?code=…`) adds the child at once (the code
+ *    leaves the address bar first); the child's own resume code is recognised and refused with what
+ *    to do instead (it would let the parent learn AS the child).
  *
  * Tabs show only when there is more than one of the above; with just this device, "I have a parent
  * code" sits at the top. A child's rarer actions (rename, follow on another device — the code again as
@@ -37,7 +38,7 @@ import PeriodSwitch from '@/components/parents/PeriodSwitch.vue'
 import { useReducedMotion } from '@/composables/useReducedMotion'
 import { api } from '@/lib/api'
 import { ApiError } from '@/lib/apiError'
-import { codeKind, formatParentCode } from '@/lib/codes'
+import { applyCodeMask, codeKind, formatParentCode, maskParentCode } from '@/lib/codes'
 import { parentErrorKey } from '@/lib/errors'
 import { schoolYearLabel } from '@/lib/grades'
 import { MAX_OPEN_TASKS } from '@/lib/limits'
@@ -573,7 +574,7 @@ watch(() => parent.period, loadSummary)
           <input
             id="sa-parent-code"
             ref="addInput"
-            v-model="addCode"
+            :value="addCode"
             class="sa-pview__input sa-pview__input--code"
             autocomplete="off"
             autocapitalize="characters"
@@ -582,6 +583,8 @@ watch(() => parent.period, loadSummary)
             placeholder="ABCDE-FGHJK"
             :aria-invalid="addError ? 'true' : undefined"
             :aria-describedby="addError ? 'sa-parent-code-err' : undefined"
+            @input="addCode = applyCodeMask($event, maskParentCode)"
+            @compositionend="addCode = applyCodeMask($event, maskParentCode)"
           />
           <p v-if="addError" id="sa-parent-code-err" class="sa-pview__error" role="alert">{{ addError }}</p>
           <div class="sa-pview__row">
