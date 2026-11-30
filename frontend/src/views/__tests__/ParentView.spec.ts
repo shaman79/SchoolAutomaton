@@ -144,6 +144,17 @@ it('adds a child from the shared link, takes the code out of the address bar, an
   expect(mocked.parentSummary).toHaveBeenCalledWith('ABCDE-FGHJK', 7)
 })
 
+it('the code field upper-cases and puts the dash in as it is typed', async () => {
+  const { w } = await mountAt()
+  const field = w.find('#sa-parent-code')
+  await field.setValue('sv70f')
+  expect((field.element as HTMLInputElement).value).toBe('SV70F')
+  await field.setValue('sv70f1jd04')
+  expect((field.element as HTMLInputElement).value).toBe('SV70F-1JD04')
+  await submitFormOf(w, '#sa-parent-code')
+  expect(mocked.parentChild).toHaveBeenCalledWith('SV70F-1JD04')
+})
+
 it("refuses the child's own learning code without asking the server", async () => {
   const { w } = await mountAt()
   await w.find('#sa-parent-code').setValue('K7QF-2M9X')

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * ResumeView — frictionless anonymous continue. Enter the 8-char resume code (or open a shared
- * `/resume?code=…` link) to re-adopt a server profile.
+ * `/resume?code=…` link) to re-adopt a server profile. The field upper-cases and puts the dash in as
+ * the code is typed (`K7QF-2M9X`; a longer one is grouped as a parent code, `ABCDE-FGHJK`).
  *
  * A device's code IS its learner's progress, so it is never replaced silently: when this device
  * already learns with a DIFFERENT code, we first show that current code (to write down / copy) and
@@ -14,7 +15,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import SaButton from '@/components/common/SaButton.vue'
 import { toast } from '@/components/common/useToasts'
-import { codeKind, formatParentCode } from '@/lib/codes'
+import { applyCodeMask, codeKind, formatParentCode, maskAnyCode } from '@/lib/codes'
 import { friendlyErrorKey } from '@/lib/errors'
 import { formatResumeCode, normalizeResumeCode, useSessionStore } from '@/stores/session'
 
@@ -154,7 +155,7 @@ async function copyDeviceCode() {
       <label for="code" class="sa-resume__form-label">{{ t('resume.label') }}</label>
       <input
         id="code"
-        v-model="code"
+        :value="code"
         autocomplete="off"
         autocapitalize="characters"
         spellcheck="false"
@@ -162,6 +163,8 @@ async function copyDeviceCode() {
         placeholder="K7QF-2M9X"
         :aria-describedby="error ? 'resume-error' : 'resume-hint'"
         class="sa-resume__input"
+        @input="code = applyCodeMask($event, maskAnyCode)"
+        @compositionend="code = applyCodeMask($event, maskAnyCode)"
       />
       <SaButton type="submit" variant="primary" block :loading="busy" :disabled="!canSubmit">
         {{ t('resume.submit') }}

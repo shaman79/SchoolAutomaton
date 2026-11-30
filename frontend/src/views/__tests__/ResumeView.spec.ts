@@ -117,3 +117,13 @@ it('a parent code typed here points to the parent view instead of failing as "un
   const link = w.findAll('a').find((a) => a.text().includes(i18n.global.t('resume.open_parent')))
   expect(link?.attributes('href')).toBe('/parent?code=ABCDE-FGHJK')
 })
+
+it('the code field upper-cases and puts the dash in as it is typed (a parent code grouped as one)', async () => {
+  stored.code = null
+  const { w } = await openResume()
+  const field = w.find('#code')
+  await field.setValue('k7qf2m9x')
+  expect((field.element as HTMLInputElement).value).toBe('K7QF-2M9X')
+  await field.setValue('sv70f1jd04')
+  expect((field.element as HTMLInputElement).value).toBe('SV70F-1JD04')
+})
