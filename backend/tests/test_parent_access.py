@@ -44,7 +44,9 @@ class _Sanitizer:
         self.topic, self.mode, self.clarify = topic, mode, clarify
         self.calls: list[dict] = []
 
-    async def __call__(self, db, prompt, ctx, request_id, *, client_locale=None, client_school_year=None):
+    async def __call__(self, db, prompt, ctx, request_id, *, client_locale=None, client_school_year=None,
+                       accept_vague=False):
+        assert not accept_vague  # only for a school assignment (test_bakalari.py)
         self.calls.append({"prompt": prompt, "profile_id": ctx.profile_id, "locale": client_locale,
                            "school_year": client_school_year})
         if self.clarify:

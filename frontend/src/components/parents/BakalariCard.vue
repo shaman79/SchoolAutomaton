@@ -7,29 +7,32 @@
  *  - Not connected: what it does, then a form — find the school by town (Bakaláři's directory) or
  *    type its address, sign in. The password is sent for that one sign-in and never kept here.
  *  - Connected: the school, when it was last read (or that it is being read now), how many tasks it
- *    prepared lately; "Read now"; "Disconnect" (asks first, inline).
+ *    prepared lately; what was read but is NOT a task, with why, and "Prepare" (`prepare` — the view
+ *    opens the task form with it); "Read now"; "Disconnect" (asks first, inline).
  *  - The school no longer accepts the sign-in: the same form again, with the school filled in.
  *
  * While a read runs, the status is re-read every few seconds; when it ends, `synced` tells the view
- * to refresh the task list. 401 = the parent code stopped working (`revoked`). Mobile-first,
+ * to refresh the task list. After a server restart nothing is known of what was read: opening the card
+ * reads again (the texts are never stored). 401 = the parent code stopped working (`revoked`). Mobile-first,
  * WCAG 2.2 AA: every state is words (+ icon), never colour alone.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SaButton from '@/components/common/SaButton.vue'
-import SaIcon from '@/components/common/SaIcon.vue'
+import SaIcon, { type IconName } from '@/components/common/SaIcon.vue'
 import { toast } from '@/components/common/useToasts'
 import { api } from '@/lib/api'
 import { ApiError } from '@/lib/apiError'
 import { parentErrorKey } from '@/lib/errors'
-import { dayLabel } from '@/lib/format'
+import { dayLabel, dueLabel } from '@/lib/format'
 import { i18n } from '@/i18n'
-import type { BakalariSchool, BakalariStatus } from '@/types/session'
+import type { BakalariHold, BakalariSchool, BakalariStatus, BakalariWaiting } from '@/types/session'
 
 const props = defineProps<{ code: string }>()
 const emit = defineEmits<{
   (e: 'synced'): void
+  (e: 'prepare', item: BakalariWaiting): void
   (e: 'revoked'): void
 }>()
 
@@ -53,12 +56,33 @@ async function load(): Promise<void> {
     status.value = await api.parentBakalari(props.code)
     state.value = 'ready'
     if (status.value.syncing) schedulePoll(true)
+    else if (status.value.connected && status.value.state === 'ok' && status.value.waiting === null) void readAgain()
   } catch (e) {
     if (isRevoked(e)) emit('revoked')
     state.value = 'failed'
   }
 }
 onMounted(load)
+
+/** Nothing known since the server restarted: read, quietly (it also happens by itself later). */
+async function readAgain(): Promise<void> {
+  try {
+    status.value = await api.parentBakalariSync(props.code)
+    schedulePoll(true)
+  } catch {
+    // The card stays as it is; "Read now" says what is wrong.
+  }
+}
+
+/** One of the items was just prepared by hand (or turned out to be): show what is left. */
+async function refresh(): Promise<void> {
+  try {
+    status.value = await api.parentBakalari(props.code)
+  } catch (e) {
+    if (isRevoked(e)) emit('revoked')
+  }
+}
+defineExpose({ refresh })
 
 // ------------------------------------------------------------------ reading in progress
 let pollTimer: ReturnType<typeof setTimeout> | null = null
@@ -224,6 +248,26 @@ async function disconnect(): Promise<void> {
   }
 }
 
+// ------------------------------------------------------------------ read, but not a task
+/** Set aside for good reason — there to look up, folded. */
+const ASIDE: BakalariHold[] = ['unsuitable', 'done']
+const waiting = computed(() => (status.value?.waiting ?? []).filter((w) => !ASIDE.includes(w.hold)))
+const aside = computed(() => (status.value?.waiting ?? []).filter((w) => ASIDE.includes(w.hold)))
+
+const HOLD_ICON: Record<BakalariHold, IconName> = {
+  next: 'clock',
+  full: 'clock',
+  budget: 'clock',
+  vague: 'hint',
+  unsuitable: 'hint',
+  done: 'check',
+}
+/** "Fyzika · na pátek" / "Český jazyk · slabší známka" */
+function itemTitle(w: BakalariWaiting): string {
+  const when = w.kind === 'mark' ? t('parent.bakalari.item_mark') : dueLabel(w.due_on)
+  return [w.subject || t('parent.bakalari.item_no_subject'), when].filter(Boolean).join(' · ')
+}
+
 const lastRead = computed(() => {
   const at = status.value?.last_ok_at
   if (!at) return t('parent.bakalari.never')
@@ -373,8 +417,49 @@ const lastRead = computed(() => {
           </p>
           <p class="sa-bak__muted">
             {{ t('parent.bakalari.prepared', { n: status.prepared }) }}
-            <template v-if="status.skipped"> · {{ t('parent.bakalari.skipped', { n: status.skipped }) }}</template>
           </p>
+
+          <!-- What was read but isn't a task: why, and preparing it by hand -->
+          <template v-for="group in [
+            { id: 'waiting', items: waiting },
+            { id: 'aside', items: aside },
+          ]" :key="group.id">
+            <component
+              :is="group.id === 'aside' ? 'details' : 'div'"
+              v-if="group.items.length"
+              class="sa-bak__group"
+              :data-group="group.id"
+            >
+              <component :is="group.id === 'aside' ? 'summary' : 'h3'" class="sa-bak__group-title">
+                {{ t(`parent.bakalari.group_${group.id}`, { n: group.items.length }) }}
+              </component>
+              <ul class="sa-bak__items">
+                <li v-for="w in group.items" :key="w.key" class="sa-bak__item" :data-hold="w.hold">
+                  <p class="sa-bak__item-title">
+                    {{ itemTitle(w) }}
+                    <span class="sa-bak__badge">{{ t(w.mode === 'test' ? 'parent.mode_test' : 'parent.mode_study') }}</span>
+                  </p>
+                  <p class="sa-bak__item-text">{{ w.text || t('parent.bakalari.item_no_text') }}</p>
+                  <p v-if="!status.syncing" class="sa-bak__why">
+                    <SaIcon :name="HOLD_ICON[w.hold]" :size="16" />
+                    <span>{{ t(`parent.bakalari.hold.${w.hold}`) }}</span>
+                  </p>
+                  <SaButton
+                    v-if="w.hold !== 'budget'"
+                    variant="ghost"
+                    size="sm"
+                    icon="sparkle"
+                    class="sa-bak__prepare"
+                    :disabled="status.syncing"
+                    :aria-label="t('parent.bakalari.prepare_for', { name: itemTitle(w) })"
+                    @click="emit('prepare', w)"
+                  >
+                    {{ t('parent.bakalari.prepare') }}
+                  </SaButton>
+                </li>
+              </ul>
+            </component>
+          </template>
         </template>
 
         <div v-if="confirmOff" class="sa-bak__confirm" role="group" :aria-labelledby="`sa-bak-off-${uid}`">
@@ -557,6 +642,107 @@ const lastRead = computed(() => {
 .sa-bak__status :deep(svg) {
   flex-shrink: 0;
   margin-top: 0.15rem;
+}
+.sa-bak__group {
+  border-top: 1px solid var(--color-line);
+}
+.sa-bak__group-title {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding-top: 0.7rem;
+  font-size: 1rem;
+  font-weight: 800;
+}
+summary.sa-bak__group-title {
+  min-height: var(--tap-min);
+  padding-top: 0;
+  font-weight: 700;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+  list-style: none;
+}
+summary.sa-bak__group-title::-webkit-details-marker {
+  display: none;
+}
+summary.sa-bak__group-title::after {
+  content: '';
+  margin-left: auto;
+  margin-right: 0.9rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.sa-bak__group[open] > summary.sa-bak__group-title::after {
+  transform: rotate(-135deg);
+}
+summary.sa-bak__group-title:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.sa-bak__items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sa-bak__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.7rem 0;
+}
+.sa-bak__item + .sa-bak__item {
+  border-top: 1px solid var(--color-line);
+}
+.sa-bak__item-title {
+  margin: 0;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.sa-bak__badge {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  color: var(--color-primary-strong);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  vertical-align: 0.1em;
+}
+/* The teacher's own words; a long assignment is cut off here and whole in the task form. */
+.sa-bak__item-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+.sa-bak__why {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+.sa-bak__why :deep(svg) {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+.sa-bak__prepare {
+  align-self: flex-start;
+  margin-top: 0.25rem;
 }
 .sa-bak__warn,
 .sa-bak__confirm {

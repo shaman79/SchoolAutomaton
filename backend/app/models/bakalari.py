@@ -35,8 +35,8 @@ class BakalariLink(Base):
 
 class BakalariItem(Base):
     """A homework or mark that was looked at: made into a task, or skipped (too vague to prepare, or
-    not suitable). Deferred items (the day's budget, the open-task limit) aren't recorded — the next
-    sync looks at them again."""
+    not suitable). Deferred items (the day's budget, the open-task limit) and those that name no topic
+    aren't recorded — the next sync looks at them again."""
 
     __tablename__ = "bakalari_items"
     __table_args__ = (UniqueConstraint("profile_id", "kind", "external_hash"),)

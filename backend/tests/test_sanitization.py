@@ -182,6 +182,21 @@ class TestValidate:
         d = validate.build_decision(intent(classifier_confidence=0.3), "rid")
         assert d.type == DecisionType.CLARIFY
 
+    def test_a_brief_learning_ask_proceeds_when_a_parent_accepts_it(self):
+        brief = intent(topic="Fyzika: písemka", classifier_confidence=0.3)
+        d = validate.build_decision(brief, "rid", accept_vague=True)
+        assert d.type == DecisionType.PROCEED and d.intent.topic == "Fyzika: písemka"
+        # Only that: what isn't learning, has no topic at all, or isn't safe goes where it went before.
+        for other, want in (
+            (intent(is_educational=False, classifier_confidence=0.3), DecisionType.CLARIFY),
+            (intent(off_task=True, classifier_confidence=0.3), DecisionType.CLARIFY),
+            (intent(topic="", classifier_confidence=0.3), DecisionType.CLARIFY),
+            (intent(is_educational=False), DecisionType.REFUSE),
+            (intent(safety_flags=[SafetyFlag.ILLEGAL_DANGEROUS], classifier_confidence=0.3), DecisionType.REFUSE),
+            (intent(safety_flags=[SafetyFlag.SELF_HARM], classifier_confidence=0.3), DecisionType.CRISIS),
+        ):
+            assert validate.build_decision(other, "rid", accept_vague=True).type == want
+
     def test_an_unsure_not_a_learning_request_asks_instead_of_refusing(self):
         """A bare "ahoj" or "school stuff": ask what they want to learn, don't lecture about safety."""
         for unsure in (intent(is_educational=False, classifier_confidence=0.3),

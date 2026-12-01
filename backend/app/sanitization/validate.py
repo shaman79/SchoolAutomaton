@@ -212,6 +212,7 @@ def build_decision(
     country: str | None = None,
     client_locale: str | None = None,
     client_school_year: int | None = None,
+    accept_vague: bool = False,
 ) -> Decision:
     """Deterministically route a (raw, unvalidated) classifier verdict to a Decision.
 
@@ -221,6 +222,8 @@ def build_decision(
     safety routing so crisis/refuse/clarify copy stays keyed on the genuinely DETECTED language (never
     mislocalizing a child's crisis resources to the device setting). ``client_school_year`` (the
     learner's class setting) is likewise merged on the proceed branch only — see _apply_class_setting.
+    ``accept_vague``: go ahead on a genuine learning ask that names no clear topic ("Fyzika: písemka")
+    instead of asking back — the parent chose to prepare it as it is. Every safety step stays.
     """
     # Pure helpers live with the curriculum registry; lazy import avoids any import-time coupling.
     from ..llm.prompts.curriculum import base_language, country_of, normalize_education_locale
@@ -273,7 +276,8 @@ def build_decision(
         )
 
     # 4) Low confidence -> clarify.
-    if unsure:
+    vague_but_learning = clean.is_educational and not clean.off_task and bool(clean.topic)
+    if unsure and not (accept_vague and vague_but_learning):
         class_known = normalize_school_year(client_school_year) is not None
         return ClarifyDecision(
             request_id=request_id,

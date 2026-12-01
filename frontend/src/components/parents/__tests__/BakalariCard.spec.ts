@@ -1,7 +1,8 @@
 /**
  * The school's Bakaláři on the parent's device: connect (find the school, sign in — the password is
  * never kept in the form after a try), see it being read and when it was, sign in again when the
- * school stops accepting it, disconnect only after an inline "are you sure".
+ * school stops accepting it, disconnect only after an inline "are you sure" — and what was read but
+ * isn't a task, with why, to be prepared by hand.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest'
@@ -23,18 +24,21 @@ vi.mock('@/lib/api', async (importOriginal) => {
 import BakalariCard from '@/components/parents/BakalariCard.vue'
 import { i18n } from '@/i18n'
 import { ApiError, api } from '@/lib/api'
-import type { BakalariStatus } from '@/types/session'
+import type { BakalariStatus, BakalariWaiting } from '@/types/session'
 import { clearToasts, stubDom } from '@/views/__tests__/fixtures'
 
 const mocked = api as unknown as Record<string, Mock>
 const t = i18n.global.t
 const OFF: BakalariStatus = {
   connected: false, school: null, school_url: null, state: null, syncing: false, last_ok_at: null,
-  prepared: 0, skipped: 0,
+  prepared: 0, waiting: null,
 }
 const ON: BakalariStatus = {
   connected: true, school: 'bakalari.zs-example.cz', school_url: 'https://bakalari.zs-example.cz',
-  state: 'ok', syncing: false, last_ok_at: new Date().toISOString(), prepared: 3, skipped: 1,
+  state: 'ok', syncing: false, last_ok_at: new Date().toISOString(), prepared: 3, waiting: [],
+}
+function item(over: Partial<BakalariWaiting> = {}): BakalariWaiting {
+  return { key: 'homework:aa', kind: 'homework', subject: 'Fyzika', text: 'Písemka', mode: 'test', due_on: null, hold: 'vague', ...over }
 }
 
 async function render() {
@@ -60,7 +64,7 @@ it('finds the school, signs in, and shows it being read until it is done', async
   mocked.parentBakalariSchools.mockResolvedValue([
     { name: 'ZŠ Example', town: 'Plzeň', url: 'https://bakalari.zs-example.cz' },
   ])
-  mocked.parentBakalariConnect.mockResolvedValue({ ...ON, syncing: true, last_ok_at: null, prepared: 0, skipped: 0 })
+  mocked.parentBakalariConnect.mockResolvedValue({ ...ON, syncing: true, last_ok_at: null, prepared: 0, waiting: null })
   const w = await render()
   expect(w.text()).toContain(t('parent.bakalari.intro'))
   await button(w, t('parent.bakalari.connect'))!.trigger('click')
@@ -88,7 +92,7 @@ it('finds the school, signs in, and shows it being read until it is done', async
   await flushPromises()
   expect(w.emitted('synced')).toHaveLength(1)
   expect(w.text()).toContain(t('parent.bakalari.prepared', { n: 3 }))
-  expect(w.text()).toContain(t('parent.bakalari.skipped', { n: 1 }))
+  expect(w.find('.sa-bak__group').exists()).toBe(false) // everything became a task
 })
 
 it('says a wrong password in words — never treats it as a revoked parent code', async () => {
@@ -134,4 +138,66 @@ it('a parent code that stopped working is passed up', async () => {
   mocked.parentBakalari.mockRejectedValue(new ApiError(401, 'Unknown parent code'))
   const w = await render()
   expect(w.emitted('revoked')).toHaveLength(1)
+})
+
+it('shows what is not a task, why, and hands it over to be prepared', async () => {
+  const brief = item()
+  mocked.parentBakalari.mockResolvedValue({
+    ...ON,
+    waiting: [
+      brief,
+      item({ key: 'homework:bb', subject: 'Matematika', text: 'Zlomky', mode: 'study', hold: 'full' }),
+      item({ key: 'mark:cc', kind: 'mark', subject: 'Český jazyk', text: 'Slovní druhy', hold: 'budget' }),
+      item({ key: 'homework:dd', subject: 'Třídnická hodina', text: 'Přinést 50 Kč', hold: 'unsuitable' }),
+      item({ key: 'homework:ee', subject: '', text: '', hold: 'done' }),
+    ],
+  })
+  const w = await render()
+  const main = w.find('[data-group="waiting"]')
+  expect(main.find('h3').text()).toBe(t('parent.bakalari.group_waiting', { n: 3 }))
+  for (const hold of ['vague', 'full', 'budget']) {
+    expect(main.find(`[data-hold="${hold}"]`).text()).toContain(t(`parent.bakalari.hold.${hold}`))
+  }
+  expect(main.find('[data-hold="vague"]').text()).toContain('Písemka')
+  expect(main.find('[data-hold="budget"]').text()).toContain(t('parent.bakalari.item_mark'))
+  expect(main.find('[data-hold="budget"] button').exists()).toBe(false) // it couldn't be prepared today
+
+  // What is set aside for a reason is folded, but there.
+  const aside = w.find('details[data-group="aside"]')
+  expect(aside.attributes('open')).toBeUndefined()
+  expect(aside.find('summary').text()).toBe(t('parent.bakalari.group_aside', { n: 2 }))
+  expect(aside.findAll('button')).toHaveLength(2)
+  expect(aside.find('[data-hold="done"]').text()).toContain(t('parent.bakalari.item_no_text'))
+
+  await main.find('[data-hold="vague"] button').trigger('click')
+  expect(w.emitted('prepare')).toEqual([[brief]])
+
+  // Prepared: gone from the list once the view says so.
+  mocked.parentBakalari.mockResolvedValue({ ...ON, waiting: [] })
+  await (w.vm as unknown as { refresh: () => Promise<void> }).refresh()
+  await flushPromises()
+  expect(w.find('.sa-bak__group').exists()).toBe(false)
+})
+
+it('nothing can be prepared by hand while a read is preparing things itself', async () => {
+  mocked.parentBakalari.mockResolvedValue({ ...ON, syncing: true, waiting: [item({ hold: 'next' })] })
+  const w = await render()
+  expect(w.find('.sa-bak__prepare').attributes('disabled')).toBeDefined()
+  expect(w.find('.sa-bak__why').exists()).toBe(false)
+  w.unmount()
+})
+
+it('reads again by itself when nothing is known of the last read', async () => {
+  mocked.parentBakalari.mockResolvedValueOnce({ ...ON, waiting: null })
+  mocked.parentBakalariSync.mockResolvedValue({ ...ON, syncing: true, waiting: null })
+  const w = await render()
+  expect(mocked.parentBakalariSync).toHaveBeenCalledTimes(1)
+  expect(w.text()).toContain(t('parent.bakalari.syncing'))
+  w.unmount()
+  // Known (even if empty), signed out or not connected: nothing to read.
+  for (const s of [{ ...ON, waiting: [] }, { ...ON, state: 'login_needed' as const, waiting: null }, OFF]) {
+    mocked.parentBakalari.mockResolvedValueOnce(s)
+    ;(await render()).unmount()
+  }
+  expect(mocked.parentBakalariSync).toHaveBeenCalledTimes(1)
 })

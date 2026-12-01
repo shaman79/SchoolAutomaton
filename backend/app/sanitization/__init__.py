@@ -45,6 +45,7 @@ async def sanitize_request(
     *,
     client_locale: str | None = None,
     client_school_year: int | None = None,
+    accept_vague: bool = False,
 ) -> Decision:
     """Run the pipeline and return a routing Decision (proceed | clarify | refuse | crisis).
 
@@ -53,6 +54,8 @@ async def sanitize_request(
     constrained client choice (whitelisted downstream), never raw prompt text — the one-way-flow
     invariant is preserved. ``client_school_year`` (the learner's class setting) is likewise trusted,
     constrained metadata; it only fills in the level when the prompt names none (proceed path only).
+    ``accept_vague`` (a parent preparing a brief school assignment as it is): a learning ask without a
+    clear topic proceeds instead of being asked back about; safety routing is unchanged.
 
     Raises HTTP 429 (rate limit) or HTTP 503 (assistant unavailable — fail closed, no guessing)."""
     started = time.monotonic()
@@ -115,6 +118,7 @@ async def sanitize_request(
         request_id,
         client_locale=client_locale,
         client_school_year=client_school_year,
+        accept_vague=accept_vague,
     )
     validated_intent = validate.revalidate_intent(raw_intent)
 

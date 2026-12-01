@@ -378,9 +378,29 @@ export interface BakalariStatus {
   /** Homework and marks are being read right now. */
   syncing: boolean
   last_ok_at: string | null
-  /** The last 30 days: tasks prepared from it, and items left out (too little to go on). */
+  /** Tasks prepared from it in the last 30 days. */
   prepared: number
-  skipped: number
+  /** Read but not a task (yet); null = not known, nothing was read since the server started. */
+  waiting: BakalariWaiting[] | null
+}
+
+/** Why an item isn't a task: next — the next read prepares it; full — the child has many open tasks;
+ *  budget — the day's AI budget is used up; vague — too little to go on; unsuitable — doesn't look like
+ *  something to learn; done — ticked off in Bakaláři. */
+export type BakalariHold = 'next' | 'full' | 'budget' | 'vague' | 'unsuitable' | 'done'
+
+/** Homework still ahead (or a recent weak mark) that isn't a task; the parent can prepare it by hand. */
+export interface BakalariWaiting {
+  /** Opaque; handed back to `parentAssign`. */
+  key: string
+  kind: AssignmentOrigin
+  subject: string
+  /** What the teacher wrote (plain text). */
+  text: string
+  mode: Mode
+  /** Homework: the day it is due (YYYY-MM-DD). */
+  due_on: string | null
+  hold: BakalariHold
 }
 
 /** A school from Bakaláři's public directory (GET /parent/bakalari/schools). */

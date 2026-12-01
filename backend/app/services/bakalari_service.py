@@ -4,10 +4,15 @@ practice-test task — the same tasks a parent gives by hand (family_service), w
 learner's home screen.
 
 The teacher's text is untrusted exactly like a parent's: it goes through ``sanitize_request`` with
-the learner's own class and curriculum, and only the validated intent is kept (never the text). An
-item the sanitizer won't go ahead with (too vague — "PS str. 42" — or not suitable) is skipped and
-remembered, so it isn't sent again. Nothing is prepared while the day's AI budget is used up or the
+the learner's own class and curriculum, and only the validated intent is kept (never the text). A
+text that names no topic ("PS str. 42") isn't sent at all; an item the sanitizer won't go ahead with,
+or isn't sure about, is skipped and remembered, so it isn't sent again. Nothing is prepared while the day's AI budget is used up or the
 learner already has a full list of open tasks; such items are simply looked at again next time.
+
+Whatever was read but isn't a task the parent sees on the card, with why, and can prepare by hand
+(``waiting_view``; ``POST /parent/assignments`` with ``bakalari_item``). The texts shown there come
+from the last read, kept in this process's memory only — after a restart the next read brings them
+back.
 
 The username and password are used once, to sign in; only the refresh token is kept (encrypted),
 and each sync swaps it for the new one the school hands out. When the school stops accepting it,
@@ -27,7 +32,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from fastapi import BackgroundTasks, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,7 +43,7 @@ from ..db.base import utcnow
 from ..db.session import SessionLocal
 from ..integrations import bakalari
 from ..models import BakalariItem, BakalariLink, Profile
-from ..schemas.bakalari import BakalariStatusOut
+from ..schemas.bakalari import BakalariStatusOut, BakalariWaitingOut
 from ..schemas.enums import Mode
 from ..schemas.intent import ProceedDecision
 from . import family_service, profile_service
@@ -54,8 +59,13 @@ HOMEWORK_AHEAD = timedelta(days=21)
 MARK_WINDOW = timedelta(days=14)
 # New tasks one sync may prepare — a first sync after a holiday must not flood the home screen.
 MAX_NEW_PER_SYNC = 4
-# Open tasks left free for the parent's own (family_service.MAX_OPEN_ASSIGNMENTS in all).
-ROOM_FOR_PARENT = 2
+# With this many open tasks nothing more is added by itself; a parent still can (up to
+# family_service.MAX_OPEN_ASSIGNMENTS).
+AUTO_OPEN_LIMIT = 8
+# How sure the classifier must be before something is prepared without anyone having looked at it. (A
+# learner's own prompt proceeds from 0.5 — they see what they get.) Clear assignments score 0.8 and up;
+# "Nezapomeňte kružítko a pravítko" 0.6, "zkoušení z minulé látky" 0.7.
+AUTO_MIN_CONFIDENCE = 0.75
 # The status card's counts cover this long.
 STATUS_WINDOW = timedelta(days=30)
 # The background sync: first look a while after start-up, then check for due learners this often.
@@ -93,7 +103,12 @@ class Candidate:
     occurred_on: date | None  # homework: due day; mark: the day it was given
     mode: Mode
     body: str  # the teacher's text (untrusted) — empty: nothing to go on
-    prompt: str  # what the sanitizer reads: the body, framed as a learning request
+    prompt: str  # what the sanitizer reads: the body with its subject (``_prompt``)
+    done: bool = False  # homework ticked off in Bakaláři: never prepared by itself
+
+    @property
+    def key(self) -> str:
+        return f"{self.kind}:{self.external_hash}"
 
     @property
     def due_on(self) -> date | None:
@@ -111,24 +126,62 @@ _ANNOUNCES_TEST = re.compile(
 )
 
 
+# Words that say where to look or what to do, not what it is about: "PS str. 42", "Písemka - kap. 3",
+# "dopsat zápis", "naučit se slovíčka, Unit 3" (without diacritics). The classifier takes such a text
+# for a topic often enough ("Přírodověda – pracovní sešit, strana 42") to make a lesson about nothing,
+# so a text with no other word in it isn't prepared by itself; the parent sees it and can add the topic.
+_SAYS_NO_TOPIC = re.compile(
+    r"(?:"
+    # where
+    r"str|stran\w*|ucebnic\w*|sesit\w*|pracovni\w*|list|listu|listy|cvic|cviceni\w*|kap|kapitol\w*|"
+    r"lekc\w+|odst|odstav\w*|priloh\w*|soubor\w*|odkaz\w*|tabul\w*|teams|classroom|"
+    r"units?|lessons?|pages?|exercises?|workbook|book|ubung\w*|seite|"
+    # what kind of work
+    r"test\w*|pisemk\w*|pisemn\w*|prace|praci|proverk\w*|zkous\w*|diktat\w*|\w*minutovk\w*|ctvrtletn\w*|"
+    r"pololetn\w*|opakov\w*|zopak\w*|procvic\w*|ukol\w*|domaci\w*|zapis\w*|poznamk\w*|slovick\w*|slovicek|"
+    r"vocabulary|words?|priklad\w*|uloh\w*|ucivo|uciva|latk\w*|tema|temat\w*|probran\w*|zadan\w*|aktivit\w*|"
+    # what to do
+    r"dopsat|dopis\w*|dopln\w*|dodel\w*|dokonc\w*|napsat|napis\w*|vypracov\w*|vypln\w*|oprav\w*|nauc\w*|"
+    r"ucit|ucte|uceni|umet|umim\w*|priprav\w*|precist|prectet\w*|cist|cteni|vypoci\w*|spocit\w*|vyres\w*|"
+    r"udelat|udelej\w*|odevzd\w*|"
+    # when, and filler
+    r"pondeli|utery|streda|stredu|stredy|ctvrtek|patek|sobot[auy]|nedel[ei]|zitra|dnes|pristi|tyden|tydne|hodin\w*|"
+    r"leden|ledna|unor|unora|brezen|brezna|duben|dubna|kveten|kvetna|cerven|cervna|zari|rijen|rijna|prosinec|"
+    r"prosince|bude|budeme|budu|piseme|pise|psat|podle|vse|vsechn\w*|cel[aeyou]|celou|prosim|viz|nebo|pro|vas|vam"
+    r")"
+)
+
+
+def names_a_topic(text: str, subject: str = "") -> bool:
+    """Does the teacher's text say what it is about? Page numbers, the kind of work and the subject's
+    own name don't ("Písemka z fyziky, kap. 3"); any other word might."""
+    own = [w[: max(4, len(w) - 2)] for w in re.findall(r"[a-z]{4,}", _fold(subject))]
+    for word in re.findall(r"[a-z]+", _fold(text)):
+        if len(word) < 3 or _SAYS_NO_TOPIC.fullmatch(word):
+            continue
+        if any(word.startswith(stem) for stem in own):
+            continue
+        return True
+    return False
+
+
+def _prompt(subject: str, text: str) -> str:
+    """What the sanitizer reads. A neutral note on purpose: worded as "I want to learn …", the
+    classifier takes "Přinést 50 Kč na divadlo" for a learning request too."""
+    return f"Zápis učitele v předmětu {subject or 'neuvedeno'}: {text}"
+
+
 def item_hash(kind: str, external_id: str) -> str:
     return sha256_hex(f"bakalari:{kind}:{external_id}")
 
 
 def homework_candidates(homeworks: list[bakalari.Homework], today: date) -> list[Candidate]:
-    """Homework still to do and due today or later, soonest first."""
+    """Homework due today or later, soonest first (what is ticked off is marked ``done``)."""
     out: list[Candidate] = []
     for hw in homeworks:
-        if hw.done or hw.due_on is None or hw.due_on < today:
+        if hw.due_on is None or hw.due_on < today:
             continue
-        subject = hw.subject or "neuvedeno"
         is_test = bool(_ANNOUNCES_TEST.search(_fold(hw.content)))
-        prompt = (
-            f"Chci se připravit na test z předmětu {subject}. Zadání od učitele: {hw.content}"
-            if is_test
-            else f"Chci se naučit látku k domácímu úkolu z předmětu {subject}. Zadání od učitele: "
-            f"{hw.content}"
-        )
         out.append(
             Candidate(
                 kind="homework",
@@ -137,7 +190,8 @@ def homework_candidates(homeworks: list[bakalari.Homework], today: date) -> list
                 occurred_on=hw.due_on,
                 mode=Mode.TEST if is_test else Mode.STUDY,
                 body=hw.content,
-                prompt=prompt,
+                prompt=_prompt(hw.subject, hw.content),
+                done=hw.done,
             )
         )
     out.sort(key=lambda c: c.occurred_on or today)
@@ -154,7 +208,6 @@ def mark_candidates(marks: list[bakalari.Mark], today: date) -> list[Candidate]:
         if mark.marked_on < today - MARK_WINDOW or mark.marked_on > today + timedelta(days=1):
             continue
         topic = " – ".join(part for part in (mark.caption, mark.theme) if part)
-        subject = mark.subject or "neuvedeno"
         out.append(
             Candidate(
                 kind="mark",
@@ -163,7 +216,7 @@ def mark_candidates(marks: list[bakalari.Mark], today: date) -> list[Candidate]:
                 occurred_on=mark.marked_on,
                 mode=Mode.TEST,
                 body=topic,
-                prompt=f"Chci si procvičit látku z předmětu {subject}: {topic}",
+                prompt=_prompt(mark.subject, topic),
             )
         )
     out.sort(key=lambda c: c.occurred_on or today, reverse=True)
@@ -197,12 +250,14 @@ async def connect(
     link.last_sync_at = None
     link.last_ok_at = None
     await db.flush()
+    _last_read.pop(profile.id, None)  # may be another pupil's
     return link
 
 
 async def disconnect(db: AsyncSession, profile: Profile) -> None:
     """Forget the sign-in. Tasks already prepared stay; what was looked at stays remembered (opaque
     hashes only), so connecting again doesn't prepare the same homework twice."""
+    _last_read.pop(profile.id, None)
     link = await get_link(db, profile)
     if link is not None:
         await db.delete(link)
@@ -213,15 +268,14 @@ async def status_view(db: AsyncSession, profile: Profile) -> BakalariStatusOut:
     link = await get_link(db, profile)
     if link is None:
         return BakalariStatusOut(connected=False)
-    since = utcnow() - STATUS_WINDOW
-    counts = dict(
-        (
-            await db.execute(
-                select(BakalariItem.outcome, func.count())
-                .where(BakalariItem.profile_id == profile.id, BakalariItem.created_at >= since)
-                .group_by(BakalariItem.outcome)
-            )
-        ).all()
+    prepared = await db.scalar(
+        select(func.count())
+        .select_from(BakalariItem)
+        .where(
+            BakalariItem.profile_id == profile.id,
+            BakalariItem.outcome == "task",
+            BakalariItem.created_at >= utcnow() - STATUS_WINDOW,
+        )
     )
     state = "ok"
     if link.status == "login_needed":
@@ -235,9 +289,133 @@ async def status_view(db: AsyncSession, profile: Profile) -> BakalariStatusOut:
         state=state,
         syncing=is_syncing(profile.id),
         last_ok_at=_aware(link.last_ok_at),
-        prepared=counts.get("task", 0),
-        skipped=counts.get("skipped", 0),
+        prepared=prepared or 0,
+        waiting=await waiting_view(db, profile),
     )
+
+
+# --------------------------------------------------------------------------- what isn't a task (yet)
+# Reasons an item was skipped that a word more could have helped ("empty" is no longer recorded: what
+# names no topic is simply looked at again, in case the teacher adds one).
+_VAGUE = ("clarify", "unsure", "empty")
+# What the last read of each learner brought. In memory only: the teacher's texts are shown to the
+# parent from here and never written down.
+_last_read: dict[int, list[Candidate]] = {}
+
+
+async def waiting_view(
+    db: AsyncSession, profile: Profile, today: date | None = None
+) -> list[BakalariWaitingOut] | None:
+    """What the last read brought that isn't a task, and why. None: nothing was read yet."""
+    read = _last_read.get(profile.id)
+    if read is None:
+        return None
+    today = today or school_today()
+    looked_at = {
+        f"{kind}:{external_hash}": (outcome, reason)
+        for kind, external_hash, outcome, reason in (
+            await db.execute(
+                select(
+                    BakalariItem.kind,
+                    BakalariItem.external_hash,
+                    BakalariItem.outcome,
+                    BakalariItem.reason,
+                ).where(BakalariItem.profile_id == profile.id)
+            )
+        ).all()
+    }
+    not_yet: str | None = None  # why what wasn't looked at yet waits: the same for all of it
+    out: list[BakalariWaitingOut] = []
+    for cand in read:
+        if cand.due_on is not None and cand.due_on < today:
+            continue
+        outcome, reason = looked_at.get(cand.key, (None, None))
+        if outcome == "task":
+            continue
+        if cand.done:
+            hold = "done"
+        elif outcome == "skipped":
+            hold = "vague" if reason in _VAGUE else "unsuitable"
+        elif not names_a_topic(cand.body, cand.subject):
+            hold = "vague"
+        else:
+            not_yet = not_yet or await _why_not_yet(db, profile)
+            hold = not_yet
+        out.append(
+            BakalariWaitingOut(
+                key=cand.key,
+                kind=cand.kind,
+                subject=cand.subject,
+                text=cand.body,
+                mode=cand.mode,
+                due_on=cand.due_on,
+                hold=hold,
+            )
+        )
+    return out
+
+
+async def _why_not_yet(db: AsyncSession, profile: Profile) -> str:
+    if await ai_budget_exceeded(db):
+        return "budget"
+    if len(await family_service.list_assignments(db, profile, open_only=True)) >= AUTO_OPEN_LIMIT:
+        return "full"
+    return "next"
+
+
+def find_candidate(profile_id: int, key: str) -> Candidate | None:
+    """The item behind a ``BakalariWaitingOut.key`` — None when the server restarted since."""
+    return next((c for c in _last_read.get(profile_id, []) if c.key == key), None)
+
+
+async def is_prepared(db: AsyncSession, profile: Profile, key: str) -> bool:
+    kind, _, external_hash = key.partition(":")
+    return bool(
+        await db.scalar(
+            select(BakalariItem.id).where(
+                BakalariItem.profile_id == profile.id,
+                BakalariItem.kind == kind,
+                BakalariItem.external_hash == external_hash,
+                BakalariItem.outcome == "task",
+            )
+        )
+    )
+
+
+async def mark_prepared(db: AsyncSession, profile: Profile, key: str, request_id: str) -> bool:
+    """The parent prepared this item by hand. False when it is already a task (a sync or the other
+    parent was quicker); the caller then rolls back."""
+    kind, _, external_hash = key.partition(":")
+    updated = await db.execute(
+        update(BakalariItem)
+        .where(
+            BakalariItem.profile_id == profile.id,
+            BakalariItem.kind == kind,
+            BakalariItem.external_hash == external_hash,
+            BakalariItem.outcome != "task",
+        )
+        .values(outcome="task", reason=None, request_id=request_id, created_at=utcnow())
+    )
+    if updated.rowcount:
+        return True
+    cand = find_candidate(profile.id, key)
+    db.add(
+        BakalariItem(
+            profile_id=profile.id,
+            kind=kind,
+            external_hash=external_hash,
+            subject=cand.subject[:80] if cand else "",
+            occurred_on=cand.occurred_on if cand else None,
+            outcome="task",
+            request_id=request_id,
+            created_at=utcnow(),
+        )
+    )
+    try:
+        await db.flush()
+    except IntegrityError:
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------- running a sync
@@ -348,8 +526,11 @@ async def _sync(profile_id: int) -> list[BackgroundTasks]:
         return []
 
     candidates = homework_candidates(homeworks, today) + mark_candidates(marks, today)
+    _last_read[profile_id] = candidates
     generations = await _prepare_new(profile_id, candidates)
-    await _update_link(profile_id, cipher, last_error=None, last_sync_at=now, last_ok_at=now)
+    still = await _update_link(profile_id, cipher, last_error=None, last_sync_at=now, last_ok_at=now)
+    if still is None:  # disconnected (or connected anew) meanwhile
+        _last_read.pop(profile_id, None)
     return generations
 
 
@@ -369,13 +550,10 @@ async def _prepare_new(profile_id: int, candidates: list[Candidate]) -> list[Bac
 
     generations: list[BackgroundTasks] = []
     for cand in candidates:
-        if cand.external_hash in seen:
+        if cand.done or cand.external_hash in seen or not names_a_topic(cand.body, cand.subject):
             continue
         if len(generations) >= MAX_NEW_PER_SYNC:
             break
-        if not cand.body.strip():
-            await _remember(profile_id, cand, "skipped", reason="empty")
-            continue
         try:
             result = await _prepare(profile_id, cand, locale, school_year)
         except Exception:  # noqa: BLE001 — end this round; the next one (hours later) tries again
@@ -386,17 +564,6 @@ async def _prepare_new(profile_id: int, candidates: list[Candidate]) -> list[Bac
         if isinstance(result, BackgroundTasks):
             generations.append(result)
     return generations
-
-
-async def _remember(
-    profile_id: int, cand: Candidate, outcome: str, *, reason: str | None = None
-) -> None:
-    async with SessionLocal() as db:
-        db.add(_item(profile_id, cand, outcome, reason=reason))
-        try:
-            await db.commit()
-        except IntegrityError:  # already remembered (shouldn't happen: one sync per learner)
-            await db.rollback()
 
 
 def _item(
@@ -435,7 +602,7 @@ async def _prepare(
         if child is None:
             return "deferred"
         open_tasks = await family_service.list_assignments(db, child, open_only=True)
-        if len(open_tasks) >= family_service.MAX_OPEN_ASSIGNMENTS - ROOM_FOR_PARENT:
+        if len(open_tasks) >= AUTO_OPEN_LIMIT:
             return "deferred"
         if await ai_budget_exceeded(db):
             return "deferred"
@@ -461,6 +628,11 @@ async def _prepare(
         if not isinstance(decision, ProceedDecision):
             db.add(_item(profile_id, cand, "skipped", reason=decision.type.value))
             await db.commit()  # with the sanitizer's audit row
+            return "skipped"
+
+        if decision.intent.classifier_confidence < AUTO_MIN_CONFIDENCE:
+            db.add(_item(profile_id, cand, "skipped", reason="unsure"))
+            await db.commit()
             return "skipped"
 
         # The kind of task is decided here (homework → lesson, test or weak mark → test).
