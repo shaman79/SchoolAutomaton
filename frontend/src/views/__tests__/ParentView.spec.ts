@@ -26,7 +26,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       // The child's school Bakaláři card (its own spec covers it): not connected.
       parentBakalari: vi.fn(async () => ({
         connected: false, school: null, school_url: null, state: null, syncing: false,
-        last_ok_at: null, prepared: 0, skipped: 0,
+        last_ok_at: null, prepared: 0, waiting: null,
       })),
     },
   }
@@ -42,8 +42,9 @@ vi.mock('@/lib/share', () => ({
 import { i18n } from '@/i18n'
 import { ApiError, api, setResumeCode } from '@/lib/api'
 import { shareOrCopy, writeClipboard } from '@/lib/share'
+import { MAX_OPEN_TASKS } from '@/lib/limits'
 import { useParentStore } from '@/stores/parent'
-import type { Assignment, ParentSummary } from '@/types/session'
+import type { Assignment, BakalariStatus, ParentSummary } from '@/types/session'
 import ParentView from '@/views/ParentView.vue'
 
 import { clearToasts, makeRouter, stubDom } from './fixtures'
@@ -250,7 +251,53 @@ it('says how many tasks may wait when there are too many', async () => {
   await flushPromises()
   await w.find('textarea').setValue('more')
   await submitFormOf(w, 'textarea')
-  expect(w.find('[role="alert"]').text()).toBe(t('parent.too_many', { n: 10 }))
+  expect(w.find('[role="alert"]').text()).toBe(t('parent.too_many', { n: MAX_OPEN_TASKS }))
+})
+
+it('prepares a school assignment that did not become a task by itself', async () => {
+  follow()
+  const connected: BakalariStatus = {
+    connected: true, school: 'bakalari.zs-example.cz', school_url: 'https://bakalari.zs-example.cz', state: 'ok',
+    syncing: false, last_ok_at: new Date().toISOString(), prepared: 0,
+    waiting: [{ key: 'homework:aa', kind: 'homework', subject: 'Fyzika', text: 'Písemka', mode: 'test',
+      due_on: '2026-12-04', hold: 'vague' }],
+  }
+  mocked.parentBakalari.mockResolvedValueOnce(connected)
+  const { w } = await mountAt()
+  await w.find('.sa-bak__prepare').trigger('click')
+  await flushPromises()
+  // In the task form as the teacher wrote it, as the kind it would be, with what to add.
+  const area = w.find('textarea')
+  expect((area.element as HTMLTextAreaElement).value).toBe('Fyzika: Písemka')
+  expect(document.activeElement).toBe(area.element)
+  expect((w.find('input[type="radio"][value="test"]').element as HTMLInputElement).checked).toBe(true)
+  expect(w.find('.sa-compose__from').text()).toContain(t('parent.bakalari.compose_from', { subject: 'Fyzika' }))
+  expect(w.text()).toContain(t('parent.bakalari.compose_vague'))
+
+  // Someone was quicker: says so, and shows what is there now.
+  mocked.parentAssign.mockRejectedValueOnce(new ApiError(409, 'x', undefined, 'already_prepared'))
+  await submitFormOf(w, 'textarea')
+  expect(w.find('.sa-compose__error').text()).toBe(t('parent.bakalari.already_prepared'))
+
+  await area.setValue('Fyzika: Písemka – hustota')
+  mocked.parentAssign.mockResolvedValueOnce({
+    decision: { type: 'proceed' }, assignment: task({ title: 'Hustota', origin: 'homework', due_on: '2026-12-04' }),
+  })
+  mocked.parentBakalari.mockResolvedValueOnce({ ...connected, prepared: 1, waiting: [] })
+  await submitFormOf(w, 'textarea')
+  expect(mocked.parentAssign).toHaveBeenLastCalledWith('ABCDE-FGHJK', 'Fyzika: Písemka – hustota', 'test', 'homework:aa')
+  expect(w.find('textarea').exists()).toBe(false)
+  expect(w.text()).toContain('Hustota')
+  expect(w.find('.sa-bak__prepare').exists()).toBe(false)
+
+  // A task given next is an ordinary one again.
+  mocked.parentAssign.mockResolvedValueOnce({ decision: { type: 'proceed' }, assignment: task({ id: 2 }) })
+  await button(w, t('parent.give')).trigger('click')
+  await flushPromises()
+  expect(w.find('.sa-compose__from').exists()).toBe(false)
+  await w.find('textarea').setValue('násobilka')
+  await submitFormOf(w, 'textarea')
+  expect(mocked.parentAssign).toHaveBeenLastCalledWith('ABCDE-FGHJK', 'násobilka', 'study')
 })
 
 it('switches the overview to the last 30 days', async () => {

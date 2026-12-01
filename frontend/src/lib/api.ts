@@ -246,9 +246,14 @@ export const api = {
   parentSummary: (code: string, days = 7) =>
     request<ParentSummary>(`/parent/summary?days=${days}`, { parentCode: code }),
   parentAssignments: (code: string) => request<Assignment[]>('/parent/assignments', { parentCode: code }),
-  /** Give a task: the text is sanitized like the child's own prompt; `mode` is the parent's choice. */
-  parentAssign: (code: string, prompt: string, mode: Mode) =>
-    request<AssignOutcome>('/parent/assignments', { method: 'POST', body: { prompt, mode }, parentCode: code }),
+  /** Give a task: the text is sanitized like the child's own prompt; `mode` is the parent's choice.
+   *  `bakalariItem`: the school assignment it prepares (409 `already_prepared` when it is a task by now). */
+  parentAssign: (code: string, prompt: string, mode: Mode, bakalariItem?: string) =>
+    request<AssignOutcome>('/parent/assignments', {
+      method: 'POST',
+      body: bakalariItem ? { prompt, mode, bakalari_item: bakalariItem } : { prompt, mode },
+      parentCode: code,
+    }),
   parentRetryAssignment: (code: string, id: number) =>
     request<Assignment>(`/parent/assignments/${id}/retry`, { method: 'POST', body: {}, parentCode: code }),
   parentRemoveAssignment: (code: string, id: number) =>

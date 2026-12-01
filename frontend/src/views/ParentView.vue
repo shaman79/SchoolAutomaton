@@ -6,7 +6,8 @@
  *    of its learning, and the parent code that lets a parent follow it from their own phone.
  *  - Each child followed from this phone by their parent code (stores/parent — kept only here, with
  *    the name the parent gives them): their tasks (give one, see where each is), their school's
- *    Bakaláři (homework and weak marks become tasks by themselves) and their overview.
+ *    Bakaláři (homework and weak marks become tasks by themselves; what doesn't can be prepared by
+ *    hand in the task form) and their overview.
  *  - "+ Add a child": the steps and the code field (upper case and the dash put in as it is typed;
  *    a pasted link gives its code). A shared link (`/parent?code=…`) adds the child at once (the code
  *    leaves the address bar first); the child's own resume code is recognised and refused with what
@@ -44,7 +45,7 @@ import { schoolYearLabel } from '@/lib/grades'
 import { MAX_OPEN_TASKS } from '@/lib/limits'
 import { MAX_CHILD_NAME, useParentStore, type FollowedChild, type SummaryDays } from '@/stores/parent'
 import { useSessionStore } from '@/stores/session'
-import type { Assignment, Mode, ParentChildInfo, ParentSummary, TopicProgress } from '@/types/session'
+import type { Assignment, BakalariWaiting, Mode, ParentChildInfo, ParentSummary, TopicProgress } from '@/types/session'
 
 /** While a task is being prepared, its status is re-read this often, for at most TASK_POLL_FOR_MS. */
 const TASK_POLL_MS = 5_000
@@ -311,11 +312,13 @@ watch(visibility, (v) => {
 const composer = ref<InstanceType<typeof AssignmentComposer> | null>(null)
 const tasksSection = ref<HTMLElement | null>(null)
 
-async function openComposer(prefill?: { text: string; mode: Mode }): Promise<void> {
+const bakalariCard = ref<InstanceType<typeof BakalariCard> | null>(null)
+
+async function openComposer(prefill?: { text: string; mode: Mode; item?: BakalariWaiting }): Promise<void> {
   composerOpen.value = true
   await nextTick()
   tasksSection.value?.scrollIntoView({ behavior: reduced.value ? 'auto' : 'smooth', block: 'start' })
-  if (prefill) composer.value?.prefill(prefill.text, prefill.mode)
+  if (prefill) composer.value?.prefill(prefill.text, prefill.mode, prefill.item ?? null)
   else void composer.value?.focus()
 }
 function onGiven(task: Assignment): void {
@@ -323,6 +326,16 @@ function onGiven(task: Assignment): void {
   composerOpen.value = false
   toast.success(t('parent.given'))
   schedulePoll(true)
+  if (task.origin) void bakalariCard.value?.refresh()
+}
+function onTaken(): void {
+  void refreshTasks()
+  void bakalariCard.value?.refresh()
+}
+/** A school assignment that didn't become a task by itself: into the task form, as the teacher wrote it. */
+function onPrepare(item: BakalariWaiting): void {
+  const text = [item.subject, item.text].filter(Boolean).join(': ')
+  void openComposer({ text, mode: item.mode, item })
 }
 function onAssignTopic(topic: TopicProgress): void {
   void openComposer({ text: topic.title, mode: 'test' })
@@ -484,6 +497,7 @@ watch(() => parent.period, loadSummary)
               :grade-label="gradeLabel"
               :max-open="MAX_OPEN_TASKS"
               @given="onGiven"
+              @taken="onTaken"
               @cancel="composerOpen = false"
               @revoked="markRevoked"
             />
@@ -500,7 +514,14 @@ watch(() => parent.period, loadSummary)
           </section>
 
           <!-- The school's Bakaláři: homework and weak marks become tasks by themselves -->
-          <BakalariCard :key="child.id" :code="child.code" @synced="onBakalariSynced" @revoked="markRevoked" />
+          <BakalariCard
+            :key="child.id"
+            ref="bakalariCard"
+            :code="child.code"
+            @synced="onBakalariSynced"
+            @prepare="onPrepare"
+            @revoked="markRevoked"
+          />
 
           <!-- The overview, for the period chosen right here -->
           <section class="sa-pview__overview" aria-labelledby="sa-pview-overview">

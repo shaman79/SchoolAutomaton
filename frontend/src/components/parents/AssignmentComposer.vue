@@ -4,24 +4,32 @@
  * own prompt) and whether it should be a lesson or a quiz. On a go-ahead the task is created and
  * prepared at once (emits `given`). Otherwise the server's answer is shown right here, as on the
  * child's home screen: a question with suggestions that refine the text (clarify), a friendly
- * redirect (refuse), or the support card (crisis). Mobile-first, WCAG 2.2 AA.
+ * redirect (refuse), or the support card (crisis).
+ *
+ * Opened for a school assignment from Bakaláři (`prefill` with the item), the teacher's text is
+ * filled in to check or complete; the server then goes ahead even when it is brief. Mobile-first,
+ * WCAG 2.2 AA.
  */
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CrisisCard from '@/components/CrisisCard.vue'
 import SaButton from '@/components/common/SaButton.vue'
 import SaChip from '@/components/common/SaChip.vue'
+import SaIcon from '@/components/common/SaIcon.vue'
 import { useReducedMotion } from '@/composables/useReducedMotion'
 import { api } from '@/lib/api'
 import { ApiError } from '@/lib/apiError'
 import { parentErrorKey } from '@/lib/errors'
+import { dueLabel } from '@/lib/format'
 import { MAX_PROMPT_CHARS } from '@/lib/limits'
-import type { Assignment, Decision, Mode } from '@/types/session'
+import type { Assignment, BakalariWaiting, Decision, Mode } from '@/types/session'
 
 const props = defineProps<{ code: string; gradeLabel: string; maxOpen: number }>()
 const emit = defineEmits<{
   (e: 'given', task: Assignment): void
+  /** The school assignment is a task by now (a read, or the other parent, was quicker). */
+  (e: 'taken'): void
   (e: 'cancel'): void
   (e: 'revoked'): void
 }>()
@@ -33,15 +41,22 @@ const mode = ref<Mode>('study')
 const busy = ref(false)
 const error = ref<string | null>(null)
 const decision = ref<Decision | null>(null)
+const item = ref<BakalariWaiting | null>(null)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 const answerEl = ref<HTMLElement | null>(null)
 const { reduced } = useReducedMotion()
 const uid = Math.random().toString(36).slice(2, 8)
 
-/** Open with a suggestion (e.g. a topic worth practising) — the parent can still edit it. */
-function prefill(value: string, kind: Mode): void {
-  text.value = value
+/** A longer teacher's text is shown whole, not through a two-line slot. */
+const rows = computed(() => (text.value.length > 90 || text.value.includes('\n') ? 5 : 2))
+const itemWhen = computed(() => dueLabel(item.value?.due_on))
+
+/** Open with a suggestion (e.g. a topic worth practising) — the parent can still edit it. `from`: the
+ *  school assignment it prepares. */
+function prefill(value: string, kind: Mode, from: BakalariWaiting | null = null): void {
+  text.value = value.slice(0, MAX_PROMPT_CHARS)
   mode.value = kind
+  item.value = from
   decision.value = null
   error.value = null
   void focus()
@@ -60,10 +75,13 @@ async function submit(): Promise<void> {
   busy.value = true
   error.value = null
   try {
-    const res = await api.parentAssign(props.code, prompt, mode.value)
+    const res = item.value
+      ? await api.parentAssign(props.code, prompt, mode.value, item.value.key)
+      : await api.parentAssign(props.code, prompt, mode.value)
     if (res.assignment) {
       decision.value = null
       text.value = ''
+      item.value = null
       emit('given', res.assignment)
     } else {
       decision.value = res.decision
@@ -73,7 +91,10 @@ async function submit(): Promise<void> {
     }
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) emit('revoked')
-    else if (e instanceof ApiError && e.status === 409) error.value = t('parent.too_many', { n: props.maxOpen })
+    else if (e instanceof ApiError && e.detail === 'already_prepared') {
+      error.value = t('parent.bakalari.already_prepared')
+      emit('taken')
+    } else if (e instanceof ApiError && e.status === 409) error.value = t('parent.too_many', { n: props.maxOpen })
     else error.value = t(parentErrorKey(e))
   } finally {
     busy.value = false
@@ -97,12 +118,16 @@ function replaceWith(suggestion: string): void {
 <template>
   <div class="sa-compose">
     <form class="sa-compose__form" @submit.prevent="submit">
+      <p v-if="item" class="sa-compose__from">
+        <SaIcon name="books" :size="16" />
+        <span>{{ [t('parent.bakalari.compose_from', { subject: item.subject }), itemWhen].filter(Boolean).join(' · ') }}</span>
+      </p>
       <label :for="`compose-${uid}`" class="sa-compose__label">{{ t('parent.composer_label') }}</label>
       <textarea
         :id="`compose-${uid}`"
         ref="inputEl"
         v-model="text"
-        rows="2"
+        :rows="rows"
         :maxlength="MAX_PROMPT_CHARS"
         :placeholder="t('parent.composer_placeholder')"
         :aria-describedby="error ? `compose-err-${uid}` : `compose-hint-${uid}`"
@@ -123,6 +148,9 @@ function replaceWith(suggestion: string): void {
         </label>
       </fieldset>
 
+      <p v-if="item" class="sa-compose__hint">
+        {{ t(item.hold === 'vague' ? 'parent.bakalari.compose_vague' : 'parent.bakalari.compose_hint') }}
+      </p>
       <p :id="`compose-hint-${uid}`" class="sa-compose__hint">
         {{ gradeLabel ? t('parent.composer_grade', { grade: gradeLabel }) : t('parent.composer_no_grade') }}
       </p>
@@ -177,6 +205,20 @@ function replaceWith(suggestion: string): void {
 }
 .sa-compose__label {
   font-weight: 700;
+}
+.sa-compose__from {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+.sa-compose__from :deep(svg) {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
 }
 .sa-compose__input {
   width: 100%;

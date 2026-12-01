@@ -33,9 +33,9 @@ from . import progress_service
 # A parent opening the overview is recorded at most this often (it is shown to the learner as "last
 # opened", and a write on every read would only add SQLite lock traffic).
 LAST_USED_RESOLUTION = timedelta(minutes=10)
-# Tasks waiting at once per learner: enough for a week of homework, not a backlog that buries the
-# home screen (or a runaway that generates content nobody opens).
-MAX_OPEN_ASSIGNMENTS = 10
+# Tasks a parent can have waiting at once per learner (a runaway guard). What is prepared by itself
+# stops much sooner (bakalari_service.AUTO_OPEN_LIMIT), so the parent's own decision always has room.
+MAX_OPEN_ASSIGNMENTS = 20
 # Tasks older than this quietly drop off both lists (stale homework), and no longer count as open.
 TASK_LIFETIME = timedelta(days=60)
 # The parent's list: the most recent tasks, finished ones included.

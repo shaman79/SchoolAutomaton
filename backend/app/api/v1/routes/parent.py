@@ -19,7 +19,7 @@ from ....sanitization import ratelimit, sanitize_request
 from ....schemas.family import AssignIn, AssignmentOut, AssignOut, ParentChildOut
 from ....schemas.intent import ProceedDecision
 from ....schemas.profile import ParentSummary
-from ....services import family_service, profile_service, summary_service
+from ....services import bakalari_service, family_service, profile_service, summary_service
 from ....services.cost_guard import ensure_ai_budget
 from ...deps import ParentAccess, RequestContext, client_ip_hash, get_db, get_parent_access
 from .requests import request_row, start_generation
@@ -28,6 +28,7 @@ router = APIRouter(prefix="/parent", tags=["parent"])
 logger = logging.getLogger("schoolautomaton.parent")
 
 TOO_MANY_TASKS = "too_many_tasks"
+ALREADY_PREPARED = "already_prepared"
 
 
 def _child_context(request: Request, child: Profile) -> RequestContext:
@@ -80,7 +81,11 @@ async def give_assignment(
 ):
     """Give the learner a task. The text is sanitized like a learner's prompt, for the learner's own
     class and curriculum; on a go-ahead the content is generated right away, so it is ready when the
-    learner opens it. Any other decision (clarify / refuse / crisis) is returned as it is."""
+    learner opens it. Any other decision (clarify / refuse / crisis) is returned as it is.
+
+    With ``bakalari_item`` it prepares that school assignment by hand: even one with too little to go
+    on (the parent saw that, and may have added to it), and even when nothing is added by itself any
+    more because the learner has many open tasks."""
     prompt = body.prompt.strip()
     if not prompt:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Empty prompt")
@@ -94,6 +99,9 @@ async def give_assignment(
         family_service.MAX_OPEN_ASSIGNMENTS
     ):
         raise HTTPException(status.HTTP_409_CONFLICT, TOO_MANY_TASKS)
+    item = body.bakalari_item
+    if item and await bakalari_service.is_prepared(db, child, item):
+        raise HTTPException(status.HTTP_409_CONFLICT, ALREADY_PREPARED)
     # Before the classifier runs: no paid call (and no task) when nothing can be generated today.
     await ensure_ai_budget(db)
     child_settings = await profile_service._get_settings(db, child)
@@ -108,16 +116,27 @@ async def give_assignment(
         request_id,
         client_locale=child_settings.education_locale,
         client_school_year=child_settings.school_year,
+        accept_vague=item is not None,
     )
     row = None
     if isinstance(decision, ProceedDecision):
         # The parent chose lesson or test; that wins over what the wording suggested.
         intent = decision.intent.model_copy(update={"mode": body.mode})
         decision = decision.model_copy(update={"mode": body.mode, "intent": intent})
+        if item and not await bakalari_service.mark_prepared(db, child, item, request_id):
+            await db.rollback()
+            raise HTTPException(status.HTTP_409_CONFLICT, ALREADY_PREPARED)
     db.add(request_row(request_id, child.id, decision))
     if isinstance(decision, ProceedDecision):
+        cand = bakalari_service.find_candidate(child.id, item) if item else None
         row = await family_service.add_assignment(
-            db, child, request_id=request_id, mode=body.mode.value, intent=decision.intent
+            db,
+            child,
+            request_id=request_id,
+            mode=body.mode.value,
+            intent=decision.intent,
+            origin=item.partition(":")[0] if item else None,
+            due_on=cand.due_on if cand else None,
         )
     await db.flush()
     if row is None:

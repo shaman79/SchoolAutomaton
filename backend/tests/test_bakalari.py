@@ -11,14 +11,15 @@ import pytest
 from sqlalchemy import select, text
 
 import app.sanitization as sanitization_pkg
+from app.api.v1.routes import parent as parent_routes
 from app.api.v1.routes import requests as req_routes
 from app.core.security import decrypt_secret
 from app.db.session import SessionLocal
 from app.integrations import bakalari
-from app.models import Assignment, BakalariItem, BakalariLink, LearningRequest
+from app.models import Assignment, BakalariItem, BakalariLink, LearningRequest, Profile
 from app.schemas.enums import GradeBand, Mode, Subject
-from app.schemas.intent import ClarifyDecision, ProceedDecision, StructuredIntent
-from app.services import bakalari_service
+from app.schemas.intent import ClarifyDecision, ProceedDecision, RefuseDecision, StructuredIntent
+from app.services import bakalari_service, family_service
 
 from .test_parent_access import _parent, _parent_code
 from .test_progress_resume import _new_profile
@@ -101,18 +102,23 @@ def school(monkeypatch):
 
 
 class _Sanitizer:
-    """Proceeds with a topic made from the subject; clarifies on "PS str." (too little to go on)."""
+    """Proceeds with a topic made from the subject; clarifies on "Nejasné" unless a brief text is
+    accepted; isn't sure about "Kružítko"; refuses "Přinést" (nothing to learn)."""
 
     def __init__(self) -> None:
         self.prompts: list[str] = []
 
-    async def __call__(self, db, prompt, ctx, request_id, *, client_locale=None, client_school_year=None):
+    async def __call__(self, db, prompt, ctx, request_id, *, client_locale=None, client_school_year=None,
+                       accept_vague=False):
         self.prompts.append(prompt)
-        if "PS str." in prompt:
+        if "Přinést" in prompt:
+            return RefuseDecision(request_id=request_id, reason="Jen učení", redirect_suggestions=[])
+        if "Nejasné" in prompt and not accept_vague:
             return ClarifyDecision(request_id=request_id, question="Co přesně?", suggestions=["a"])
         intent = StructuredIntent(
             subject=Subject.MATH, topic=f"Téma {len(self.prompts)}", mode=Mode.STUDY,
             grade_band=GradeBand.G3_5, language="cs", education_locale=client_locale,
+            classifier_confidence=0.6 if "Kružítko" in prompt else 0.9,
         )
         return ProceedDecision(request_id=request_id, mode=Mode.STUDY, intent=intent)
 
@@ -121,7 +127,15 @@ class _Sanitizer:
 def sanitizer(monkeypatch):
     fake = _Sanitizer()
     monkeypatch.setattr(sanitization_pkg, "sanitize_request", fake)
+    monkeypatch.setattr(parent_routes, "sanitize_request", fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def nothing_read_yet():
+    bakalari_service._last_read.clear()
+    yield
+    bakalari_service._last_read.clear()
 
 
 @pytest.fixture
@@ -362,7 +376,9 @@ async def test_new_homework_and_weak_marks_become_tasks(client, school, sanitize
     school.homeworks = [
         _homework("h-due", f"Procvičit sčítání zlomků, učebnice str. 45 {MARKER}", today + timedelta(days=1)),
         _homework("h-test", "Ve čtvrtek píšeme písemku z násobilky", today + timedelta(days=3)),
-        _homework("h-vague", "PS str. 42", today + timedelta(days=2)),
+        _homework("h-vague", "Nejasné zadání", today + timedelta(days=2)),
+        _homework("h-unsure", "Kružítko a pravítko", today + timedelta(days=2)),
+        _homework("h-pages", "PS str. 42", today + timedelta(days=2)),
         _homework("h-done", "Hotové", today + timedelta(days=1), done=True),
         _homework("h-past", "Prošlé", today - timedelta(days=1)),
         _homework("h-empty", "  ", today + timedelta(days=1)),
@@ -383,8 +399,10 @@ async def test_new_homework_and_weak_marks_become_tasks(client, school, sanitize
         ("mark", "test", None),
     ]
     assert len(generations) == 3  # each was prepared
-    # The sanitizer read the teacher's words (framed as a learning request) — never the mark itself.
-    assert len(sanitizer.prompts) == 4  # 3 tasks + the vague one
+    # The sanitizer read the teacher's words (as a neutral note) — never the mark itself.
+    # What names no topic isn't sent at all.
+    assert len(sanitizer.prompts) == 5  # 3 tasks + the vague one + the unsure one
+    assert not any("PS str. 42" in p for p in sanitizer.prompts)
     assert any("Vyjmenovaná slova po B" in p and "Český jazyk" in p for p in sanitizer.prompts)
     assert not any(" 4" in p.split(":")[-1] for p in sanitizer.prompts if "Vyjmenovaná" in p)
 
@@ -392,13 +410,13 @@ async def test_new_homework_and_weak_marks_become_tasks(client, school, sanitize
         items = (await db.scalars(select(BakalariItem).where(BakalariItem.profile_id == pid))).all()
     assert sorted((i.kind, i.outcome, i.reason) for i in items) == [
         ("homework", "skipped", "clarify"),
-        ("homework", "skipped", "empty"),
+        ("homework", "skipped", "unsure"),
         ("homework", "task", None),
         ("homework", "task", None),
         ("mark", "task", None),
     ]
     status_ = (await client.get(f"{API}/parent/bakalari", headers=_parent(code))).json()
-    assert status_["prepared"] == 3 and status_["skipped"] == 2 and status_["last_ok_at"]
+    assert status_["prepared"] == 3 and status_["last_ok_at"]
 
     # The learner's own home screen shows them too, with where they came from.
     # Nothing of the teacher's text is stored; Bakaláři ids only as hashes.
@@ -415,7 +433,7 @@ async def test_new_homework_and_weak_marks_become_tasks(client, school, sanitize
 async def test_a_sync_never_floods_the_task_list(client, school, sanitizer, generations):
     today = bakalari_service.school_today()
     school.homeworks = [
-        _homework(f"h{i}", f"Úkol číslo {i}", today + timedelta(days=1 + i)) for i in range(12)
+        _homework(f"h{i}", f"Vyjmenovaná slova {i}", today + timedelta(days=1 + i)) for i in range(12)
     ]
     code, pid = await _connected(client, school)
     counts = [len((await client.get(f"{API}/parent/assignments", headers=_parent(code))).json())]
@@ -491,7 +509,7 @@ async def test_disconnecting_forgets_the_sign_in(client, school, sanitizer, gene
     assert r.status_code == 204
     assert (await client.get(f"{API}/parent/bakalari", headers=_parent(code))).json() == {
         "connected": False, "school": None, "school_url": None, "state": None, "syncing": False, "last_ok_at": None,
-        "prepared": 0, "skipped": 0,
+        "prepared": 0, "waiting": None,
     }
     assert (await client.post(f"{API}/parent/bakalari/sync", headers=_parent(code))).status_code == 404
     # The task already prepared stays; connecting again doesn't prepare it twice.
@@ -501,6 +519,207 @@ async def test_disconnecting_forgets_the_sign_in(client, school, sanitizer, gene
     assert len((await client.get(f"{API}/parent/assignments", headers=_parent(code))).json()) == 1
     async with SessionLocal() as db:
         assert len((await db.scalars(select(LearningRequest))).all()) == 1
+
+
+# --------------------------------------------------------------------------- read, but not a task
+async def _status(client, code) -> dict:
+    return (await client.get(f"{API}/parent/bakalari", headers=_parent(code))).json()
+
+
+async def _prepare(client, code, item: dict, *, prompt: str | None = None, mode: str | None = None):
+    return await client.post(
+        f"{API}/parent/assignments", headers=_parent(code),
+        json={"prompt": prompt or f"{item['subject']}: {item['text']}", "mode": mode or item["mode"],
+              "bakalari_item": item["key"]},
+    )
+
+
+async def test_the_parent_sees_what_is_not_a_task_and_why(client, school, sanitizer, generations):
+    today = bakalari_service.school_today()
+    school.homeworks = [
+        _homework("h-ok", "Sčítání zlomků", today + timedelta(days=1)),
+        _homework("h-brief", "Písemka, PS str. 42", today + timedelta(days=3), subject="Fyzika"),
+        _homework("h-vague", "Nejasné zadání", today + timedelta(days=3), subject="Dějepis"),
+        _homework("h-unsure", "Kružítko a pravítko", today + timedelta(days=3)),
+        _homework("h-money", "Přinést 50 Kč", today + timedelta(days=2), subject="Třídnická hodina"),
+        _homework("h-done", "Slovní druhy", today + timedelta(days=4), done=True),
+        _homework("h-past", "Prošlé", today - timedelta(days=1)),
+        _homework("h-empty", "", today + timedelta(days=5), subject="Hudební výchova"),
+    ]
+    school.marks = [_marks("Český jazyk", _mark("m-vague", "4", today, "PS str. 7"))]
+    code, pid = await _connected(client, school)
+
+    waiting = (await _status(client, code))["waiting"]
+    assert [(w["subject"], w["text"], w["kind"], w["mode"], w["hold"]) for w in waiting] == [
+        ("Třídnická hodina", "Přinést 50 Kč", "homework", "study", "unsuitable"),
+        ("Fyzika", "Písemka, PS str. 42", "homework", "test", "vague"),
+        ("Dějepis", "Nejasné zadání", "homework", "study", "vague"),
+        ("Matematika", "Kružítko a pravítko", "homework", "study", "vague"),
+        ("Matematika", "Slovní druhy", "homework", "study", "done"),
+        ("Hudební výchova", "", "homework", "study", "vague"),
+        ("Český jazyk", "PS str. 7", "mark", "test", "vague"),
+    ]
+    assert waiting[1]["due_on"] == (today + timedelta(days=3)).isoformat()
+    # Shown from memory: none of it is in the database, and only the hash of its id leaves the server.
+    stored = await _all_text()
+    assert "PS str. 42" not in stored and "Nejasné" not in stored and "Slovní druhy" not in stored
+    assert all("h-" not in w["key"] for w in waiting)
+
+    # Once its day has passed it is no longer offered.
+    async with SessionLocal() as db:
+        child = await db.get(Profile, pid)
+        later = await bakalari_service.waiting_view(db, child, today + timedelta(days=4))
+    assert [w.subject for w in later] == ["Matematika", "Hudební výchova", "Český jazyk"]
+
+
+async def test_a_brief_assignment_can_be_prepared_by_hand(client, school, sanitizer, generations):
+    today = bakalari_service.school_today()
+    school.homeworks = [_homework("h1", "Písemka, PS str. 42", today + timedelta(days=3), subject="Fyzika")]
+    code, pid = await _connected(client, school)
+    item = (await _status(client, code))["waiting"][0]
+    assert generations == []
+
+    r = await _prepare(client, code, item)
+    assert r.status_code == 200, r.text
+    task = r.json()["assignment"]
+    assert (task["mode"], task["origin"], task["due_on"]) == ("test", "homework", item["due_on"])
+    assert generations == [task["request_id"]]
+    after = await _status(client, code)
+    assert after["waiting"] == [] and after["prepared"] == 1
+
+    # Neither a read nor a second tap prepares it again.
+    asked = len(sanitizer.prompts)
+    await bakalari_service.sync_now(pid)
+    again = await _prepare(client, code, item)
+    assert again.status_code == 409 and again.json()["detail"] == "already_prepared"
+    assert len(sanitizer.prompts) == asked
+    assert len((await client.get(f"{API}/parent/assignments", headers=_parent(code))).json()) == 1
+
+
+async def test_a_topic_the_teacher_adds_later_is_noticed(client, school, sanitizer, generations):
+    today = bakalari_service.school_today()
+    school.homeworks = [_homework("h1", "Písemka", today + timedelta(days=3), subject="Fyzika")]
+    code, pid = await _connected(client, school)
+    assert [w["hold"] for w in (await _status(client, code))["waiting"]] == ["vague"] and sanitizer.prompts == []
+    school.homeworks = [_homework("h1", "Písemka – hustota", today + timedelta(days=3), subject="Fyzika")]
+    await bakalari_service.sync_now(pid)
+    assert (await _status(client, code))["waiting"] == []
+    assert sanitizer.prompts == ["Zápis učitele v předmětu Fyzika: Písemka – hustota"]
+
+
+@pytest.mark.parametrize(
+    ("subject", "text_"),
+    [("Přírodověda", "PS str. 42"), ("Matematika", "uč. 45/3 a,b"), ("Fyzika", "Písemka 4. 12."),
+     ("Fyzika", "Písemná práce z fyziky, kap. 3"), ("Dějepis", "Dopsat zápis"), ("Český jazyk", "PL dokončit"),
+     ("Anglický jazyk", "Slovíčka Unit 3"), ("Anglický jazyk", "WB p. 24 ex. 3"), ("Dějepis", "viz sešit"),
+     ("Matematika", "pololetní písemka z matematiky"), ("Český jazyk", "Diktát č. 3"), ("", ""), ("Fyzika", "  \n ")],
+)
+def test_a_text_that_names_no_topic(subject, text_):
+    assert not bakalari_service.names_a_topic(text_, subject)
+
+
+@pytest.mark.parametrize(
+    ("subject", "text_"),
+    [("Fyzika", "Písemka – hustota, kap. 3"), ("Dějepis", "Přemyslovci"), ("Matematika", "PS str. 42 – násobení zlomků"),
+     ("Anglický jazyk", "Unit 3 – past simple, WB p. 24"), ("Dějepis", "17. listopad 1989"), ("Chemie", "pH, kyseliny a zásady"),
+     ("Přírodopis", "Červi a měkkýši – zkoušení"), ("Matematika", "Celá čísla"), ("Fyzika", "Písemka – práce a výkon"),
+     ("Zeměpis", "Řeky Evropy – slepá mapa"), ("Matematika", "Středová souměrnost – DÚ str. 18/4")],
+)
+def test_a_text_that_names_a_topic(subject, text_):
+    assert bakalari_service.names_a_topic(text_, subject)
+
+
+async def test_with_a_full_list_the_parent_can_still_prepare(client, school, sanitizer, generations):
+    today = bakalari_service.school_today()
+    school.homeworks = [_homework(f"h{i}", f"Vyjmenovaná slova {i}", today + timedelta(days=1 + i)) for i in range(10)]
+    code, pid = await _connected(client, school)
+    waiting = (await _status(client, code))["waiting"]
+    assert [w["hold"] for w in waiting] == ["next"] * 6  # four a read
+    await bakalari_service.sync_now(pid)
+    waiting = (await _status(client, code))["waiting"]
+    assert [w["hold"] for w in waiting] == ["full"] * 2  # eight open: no more by themselves
+
+    for item in waiting:
+        assert (await _prepare(client, code, item)).status_code == 200
+    assert (await _status(client, code))["waiting"] == []
+    assert len((await client.get(f"{API}/parent/assignments", headers=_parent(code))).json()) == 10
+    assert family_service.MAX_OPEN_ASSIGNMENTS == 20  # … and there is room left
+
+
+async def test_the_day_s_budget_holds_for_the_parent_too(client, school, sanitizer, generations, monkeypatch):
+    from app.services import cost_guard
+
+    today = bakalari_service.school_today()
+    school.homeworks = [_homework("h1", "Slovní druhy", today + timedelta(days=2))]
+
+    async def spent(db, now=None):
+        return 1e9
+
+    monkeypatch.setattr(cost_guard, "spent_today_usd", spent)
+    code, _pid = await _connected(client, school)
+    item = (await _status(client, code))["waiting"][0]
+    assert item["hold"] == "budget"
+    r = await _prepare(client, code, item)
+    assert r.status_code == 503 and r.json()["detail"] == "daily_budget"
+    assert sanitizer.prompts == [] and (await _status(client, code))["waiting"] != []
+
+
+async def test_what_the_parent_edits_is_still_checked(client, school, sanitizer, generations):
+    """The text is the parent's: one the sanitizer refuses makes no task, and the item stays offered."""
+    today = bakalari_service.school_today()
+    school.homeworks = [_homework("h1", "PS str. 42", today + timedelta(days=2))]
+    code, _pid = await _connected(client, school)
+    item = (await _status(client, code))["waiting"][0]
+    r = await _prepare(client, code, item, prompt="Přinést svačinu")
+    assert r.json()["decision"]["type"] == "refuse" and r.json()["assignment"] is None
+    assert [w["key"] for w in (await _status(client, code))["waiting"]] == [item["key"]]
+    r = await client.post(f"{API}/parent/assignments", headers=_parent(code),
+                          json={"prompt": "x", "mode": "test", "bakalari_item": "homework:nic"})
+    assert r.status_code == 422
+
+
+async def test_after_a_restart_the_next_read_brings_the_list_back(client, school, sanitizer, generations):
+    today = bakalari_service.school_today()
+    school.homeworks = [_homework("h1", "PS str. 42", today + timedelta(days=2), subject="Fyzika")]
+    code, pid = await _connected(client, school)
+    item = (await _status(client, code))["waiting"][0]
+    bakalari_service._last_read.clear()  # the server restarted
+    assert (await _status(client, code))["waiting"] is None
+    await client.post(f"{API}/parent/bakalari/sync", headers=_parent(code))
+    assert [w["key"] for w in (await _status(client, code))["waiting"]] == [item["key"]]
+    # Restarted between opening the form and sending it: it is still that item.
+    bakalari_service._last_read.clear()
+    r = await _prepare(client, code, item)
+    assert r.status_code == 200 and r.json()["assignment"]["origin"] == "homework"
+    await bakalari_service.sync_now(pid)
+    assert (await _status(client, code))["waiting"] == []
+    # Disconnecting forgets what was read.
+    await client.delete(f"{API}/parent/bakalari", headers=_parent(code))
+    assert bakalari_service._last_read == {}
+
+
+async def test_two_parents_preparing_the_same_item_make_one_task(client, school, sanitizer, generations, monkeypatch):
+    """Both forms were open before either was sent: the second finds it taken (nothing is written)."""
+    today = bakalari_service.school_today()
+    school.homeworks = [_homework("h1", "Nejasné zadání", today + timedelta(days=2)),
+                        _homework("h2", "Hotové", today + timedelta(days=3), done=True)]
+    code, _pid = await _connected(client, school)
+
+    async def not_seen(db, profile, key):
+        return False
+
+    items = (await _status(client, code))["waiting"]
+    assert [w["hold"] for w in items] == ["vague", "done"]  # one remembered as skipped, one never looked at
+    for item in items:
+        assert (await _prepare(client, code, item)).status_code == 200
+    with monkeypatch.context() as m:
+        m.setattr(bakalari_service, "is_prepared", not_seen)
+        for item in items:
+            r = await _prepare(client, code, item)
+            assert r.status_code == 409 and r.json()["detail"] == "already_prepared"
+    assert len((await client.get(f"{API}/parent/assignments", headers=_parent(code))).json()) == 2
+    async with SessionLocal() as db:
+        assert len((await db.scalars(select(LearningRequest))).all()) == 2
 
 
 async def test_the_learner_sees_where_a_task_came_from(client, school, sanitizer, generations):
@@ -562,7 +781,7 @@ async def test_a_sync_never_holds_the_write_lock_while_a_model_reads(client, sch
 
     monkeypatch.setattr(req_routes, "run_generation", fake_run)
     today = bakalari_service.school_today()
-    school.homeworks = [_homework(f"h{i}", f"Úkol {i}", today + timedelta(days=1 + i)) for i in range(2)]
+    school.homeworks = [_homework(f"h{i}", f"Zlomky {i}", today + timedelta(days=1 + i)) for i in range(2)]
     try:
         await _connected(client, school)
         assert len(saved) == 2 and len(wrote) == 2

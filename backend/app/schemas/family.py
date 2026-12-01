@@ -63,6 +63,9 @@ class AssignIn(StrictModel):
 
     prompt: str = Field(min_length=1)
     mode: Mode
+    # The Bakaláři item this prepares (its ``key`` from GET /parent/bakalari): the task then carries
+    # where it came from, and the item counts as done. The text is still the parent's, sanitized.
+    bakalari_item: str | None = Field(default=None, pattern=r"^(homework|mark):[0-9a-f]{64}$")
 
 
 class AssignOut(AppModel):
