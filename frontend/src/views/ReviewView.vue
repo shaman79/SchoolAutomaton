@@ -182,8 +182,6 @@ onMounted(async () => {
   margin: 0;
   font-size: 0.75rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--color-primary);
 }
 .sa-review__stem {
@@ -203,8 +201,6 @@ onMounted(async () => {
 .sa-review__answer dt {
   font-weight: 700;
   font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   color: var(--color-ink-soft);
 }
 .sa-review__answer dd {

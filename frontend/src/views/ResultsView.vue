@@ -270,8 +270,6 @@ onMounted(async () => {
 .sa-stat__label {
   font-size: 0.78rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   color: var(--color-ink-soft);
   text-align: center;
   overflow-wrap: anywhere; /* last resort: never wider than its tile */

@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SaButton from './SaButton.vue'
+import SaIcon from './SaIcon.vue'
 import { toast } from './useToasts'
 import { qrDataUrl, shareOrCopy, writeClipboard } from '@/lib/share'
 import { useSessionStore } from '@/stores/session'
@@ -69,7 +70,7 @@ async function shareLink() {
 <template>
   <section v-if="code && line" class="sa-code-line" aria-labelledby="sa-code-line-title">
     <h2 id="sa-code-line-title" class="sa-code-line__title">
-      <span aria-hidden="true">🔑</span> {{ t('resume.your_code') }}
+      <SaIcon name="key" :size="18" /> {{ t('resume.your_code') }}
     </h2>
     <code class="sa-code-line__value">{{ code }}</code>
     <span class="sa-code-line__actions">
@@ -79,7 +80,7 @@ async function shareLink() {
   </section>
   <section v-else-if="code" class="sa-code" :class="{ 'sa-code--compact': compact }" aria-labelledby="sa-code-title">
     <div class="sa-code__head">
-      <span class="sa-code__key" aria-hidden="true">🔑</span>
+      <SaIcon name="key" :size="20" class="sa-code__key" />
       <h2 id="sa-code-title" class="sa-code__title">{{ t('resume.your_code') }}</h2>
     </div>
     <div class="sa-code__row">

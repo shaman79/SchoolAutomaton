@@ -15,7 +15,7 @@ knowledge tree) and evidence-based pedagogy (retrieval practice, FSRS-6 spaced r
 Bloom's taxonomy, worked examples, growth-mindset feedback) baked in throughout.
 
 No student registration: **anonymous server profiles** with a short **resume code**. Admin behind login.
-**Multilingual** (auto-detected from the prompt). **Mobile-first**, light, playful, simple UI.
+**Multilingual** (auto-detected from the prompt). **Mobile-first**, light, friendly but calm (school-age, not toddler), simple UI.
 
 ## 2. Stack (frozen)
 

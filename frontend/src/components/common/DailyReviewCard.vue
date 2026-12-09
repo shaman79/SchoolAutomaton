@@ -30,7 +30,7 @@ onMounted(async () => {
 
 <template>
   <RouterLink v-if="due > 0" :to="{ name: 'daily' }" class="sa-card sa-daily-card">
-    <span class="sa-daily-card__icon" aria-hidden="true">💧</span>
+    <span class="sa-daily-card__icon" aria-hidden="true"><SaIcon name="refresh" :size="20" /></span>
     <span class="sa-daily-card__body">
       <span class="sa-daily-card__title">{{ t('daily.title') }}</span>
       <span class="sa-daily-card__sub">{{ t('daily.cta_count', { n: due }, due) }}</span>

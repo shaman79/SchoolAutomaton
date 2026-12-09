@@ -254,8 +254,6 @@ async function copyDeviceCode() {
   margin: 0;
   font-size: 0.8rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--color-ink-soft);
 }
 .sa-resume__code {

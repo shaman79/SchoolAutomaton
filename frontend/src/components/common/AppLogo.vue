@@ -21,8 +21,8 @@ withDefaults(defineProps<{ size?: number | string; title?: string }>(), { size: 
     <title v-if="title">{{ title }}</title>
     <defs>
       <linearGradient id="saLogoBg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#7c5cff" />
-        <stop offset="1" stop-color="#5638e0" />
+        <stop offset="0" stop-color="#5b54ea" />
+        <stop offset="1" stop-color="#4338ca" />
       </linearGradient>
     </defs>
     <rect width="64" height="64" rx="15" fill="url(#saLogoBg)" />

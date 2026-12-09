@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * HomeView — the playful entry point. A dominant prompt hero (single textarea + big CTA),
+ * HomeView — the entry point. A dominant prompt hero (single textarea + big CTA),
  * example chips, and a link to /resume. Tasks a parent gave come first, as one compact list
  * (WaitingCard) — they are what is genuinely waiting; the hero question then sits right on its input.
  * The learner's own unfinished lesson/quiz is a quiet row below the box (ContinueRow): offered while
@@ -217,7 +217,7 @@ function applyRedirect(suggestion: string) {
     <!-- Hero: the question, right above its input -->
     <header class="text-center">
       <p class="sa-hero__eyebrow">
-        <span aria-hidden="true">✦</span> {{ t('app.tagline') }}
+        {{ t('app.tagline') }}
       </p>
       <h1 id="sa-home-title" class="sa-hero__title">{{ t('home.hero_title') }}</h1>
       <p class="mt-2 text-[var(--color-ink-soft)]">{{ t('home.hero_subtitle') }}</p>
@@ -254,7 +254,7 @@ function applyRedirect(suggestion: string) {
           :aria-pressed="voice.listening.value"
           @click="toggleDictation"
         >
-          <span aria-hidden="true">{{ voice.listening.value ? '⏹' : '🎤' }}</span>
+          <SaIcon name="mic" :size="18" />
           {{ voice.listening.value ? t('speech.listening') : t('speech.dictate') }}
         </button>
         <SaButton
@@ -270,7 +270,7 @@ function applyRedirect(suggestion: string) {
         </SaButton>
         <p class="sa-prompt__hint">{{ t('home.enter_hint') }}</p>
         <p class="sa-prompt__grade">
-          <span aria-hidden="true">🎒</span>
+          <SaIcon name="cap" :size="18" class="text-[var(--color-ink-soft)]" />
           <template v-if="gradeName">{{ t('home.grade_for', { grade: gradeName }) }}</template>
           <button
             type="button"
@@ -300,7 +300,7 @@ function applyRedirect(suggestion: string) {
         aria-live="polite"
       >
         <p class="sa-aside__title">
-          <span aria-hidden="true">🤔</span> {{ decision.question }}
+          <SaIcon name="question" :size="18" /> {{ decision.question }}
         </p>
         <div v-if="decision.suggestions.length" class="sa-aside__chips">
           <SaChip
@@ -323,7 +323,7 @@ function applyRedirect(suggestion: string) {
         aria-live="polite"
       >
         <p class="sa-aside__title">
-          <span aria-hidden="true">💡</span> {{ decision.reason }}
+          <SaIcon name="hint" :size="18" /> {{ decision.reason }}
         </p>
         <p class="sa-aside__sub">{{ t('home.refuse_try') }}</p>
         <div v-if="decision.redirect_suggestions.length" class="sa-aside__chips">
@@ -350,7 +350,7 @@ function applyRedirect(suggestion: string) {
         <div class="sa-ideas__head">
           <h2 id="sa-ideas-title" class="sa-ideas__title">{{ t('home.examples') }}</h2>
           <button v-if="examples.length > IDEAS_SHOWN" type="button" class="sa-ideas__more" @click="moreIdeas">
-            <span aria-hidden="true">🎲</span> {{ t('home.more_ideas') }}
+            <SaIcon name="refresh" :size="16" /> {{ t('home.more_ideas') }}
           </button>
         </div>
         <div class="sa-ideas__chips" aria-live="polite">
@@ -393,21 +393,16 @@ function applyRedirect(suggestion: string) {
 
 <style scoped>
 .sa-hero__eyebrow {
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--color-primary);
 }
 .sa-hero__title {
-  margin-top: 0.35rem;
-  font-size: clamp(1.9rem, 7vw, 2.6rem);
-  font-weight: 800;
-  line-height: 1.1;
-  background: linear-gradient(120deg, var(--color-primary), var(--color-accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  margin-top: 0.25rem;
+  font-size: clamp(1.65rem, 6vw, 2.2rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--color-ink);
 }
 .sa-prompt {
   display: flex;

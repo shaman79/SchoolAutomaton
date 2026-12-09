@@ -141,7 +141,7 @@ function masteryPct(n: TreeNode) {
       <!-- Garden beds grouped by subject. -->
       <div class="flex flex-col gap-5">
         <section v-for="bed in beds" :key="bed.subject" :aria-label="subjectLabel(bed.subject)">
-          <h3 class="mb-2 text-sm font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
+          <h3 class="mb-2 text-sm font-bold text-[var(--color-ink-soft)]">
             {{ subjectLabel(bed.subject) }}
           </h3>
           <ul class="grid list-none grid-cols-2 gap-2.5 p-0 sm:grid-cols-3 lg:grid-cols-4">
@@ -216,7 +216,7 @@ function masteryPct(n: TreeNode) {
         </div>
 
         <div v-if="selectedPrereqs.length" class="mt-3">
-          <p class="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
+          <p class="text-xs font-bold text-[var(--color-ink-soft)]">
             {{ t('tree.grows_from') }}
           </p>
           <ul class="mt-1 flex flex-wrap gap-1.5 p-0">
@@ -226,7 +226,7 @@ function masteryPct(n: TreeNode) {
           </ul>
         </div>
         <div v-if="selectedRelated.length" class="mt-3">
-          <p class="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-soft)]">
+          <p class="text-xs font-bold text-[var(--color-ink-soft)]">
             {{ t('tree.grows_into') }}
           </p>
           <ul class="mt-1 flex flex-wrap gap-1.5 p-0">

@@ -64,8 +64,6 @@ const groups = computed(() => schoolYearGroups(props.educationLocale))
   margin: 0 0 0.35rem;
   font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
   color: var(--color-ink-soft);
 }
 .sa-grades__pills {
