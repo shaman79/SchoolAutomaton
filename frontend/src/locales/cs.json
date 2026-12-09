@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "SchoolAutomaton",
+    "name": "EduMaton",
     "tagline": "Nauč se cokoliv, po svém."
   },
   "home": {
@@ -134,7 +134,7 @@
     "copied": "Kód zkopírován!",
     "share": "Sdílet odkaz",
     "link_copied": "Odkaz zkopírován!",
-    "share_text": "Pokračuj v učení na SchoolAutomaton — klepnutím navážeš tam, kde jsme skončili.",
+    "share_text": "Pokračuj v učení na EduMatonu — klepnutím navážeš tam, kde jsme skončili.",
     "created_toast": "Postup uložen! Tvůj kód pro pokračování je {code} — ulož si ho (najdeš ho v ⚙ Nastavení).",
     "copy_failed": "Nepodařilo se zkopírovat — kód vyber podržením a zkopíruj.",
     "qr_show": "Ukázat QR kód",
@@ -731,13 +731,13 @@
     "intro": "Kód pro rodiče otevře tento přehled na telefonu rodiče a umožní mu zadávat lekce a kvízy. Nedá se s ním učit za dítě ani nic jiného měnit.",
     "create": "Vytvořit kód pro rodiče",
     "label": "Kód pro rodiče",
-    "how": "Na telefonu rodiče naskenujte QR kód fotoaparátem — nebo na telefonu či počítači otevřete SchoolAutomaton, zvolte „Pro rodiče“ a kód opište.",
+    "how": "Na telefonu rodiče naskenujte QR kód fotoaparátem — nebo na telefonu či počítači otevřete EduMaton, zvolte „Pro rodiče“ a kód opište.",
     "copy": "Kopírovat kód",
     "copied": "Kód zkopírován!",
     "share": "Poslat odkaz",
     "link_copied": "Odkaz zkopírován!",
     "copy_failed": "Nepodařilo se zkopírovat — kód označte a zkopírujte ručně.",
-    "share_text": "Sledujte učení v SchoolAutomaton a zadávejte úkoly — stačí otevřít tento odkaz.",
+    "share_text": "Sledujte učení v EduMatonu a zadávejte úkoly — stačí otevřít tento odkaz.",
     "qr_alt": "QR kód s odkazem pro rodiče",
     "last_used": "Rodič se naposledy díval: {when}",
     "never_used": "Zatím ho žádný rodič neotevřel.",

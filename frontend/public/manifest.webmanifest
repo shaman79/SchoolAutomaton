@@ -1,6 +1,6 @@
 {
-  "name": "SchoolAutomaton",
-  "short_name": "SchoolAutomaton",
+  "name": "EduMaton",
+  "short_name": "EduMaton",
   "description": "Learn anything, your way — playful, visual lessons and tests made just for you.",
   "lang": "en",
   "start_url": "/",
@@ -10,7 +10,7 @@
   "background_color": "#f6f7f9",
   "theme_color": "#4f46e5",
   "icons": [
-    { "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any maskable" },
+    { "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" },
     { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
     { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
     { "src": "/maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
