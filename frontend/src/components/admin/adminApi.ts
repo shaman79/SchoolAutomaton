@@ -47,13 +47,14 @@ export interface AuditPage {
   page_size: number
 }
 
-/** A setting's value: kind 'status' (API keys) is a boolean "is set" — the key itself is never sent. */
+/** A setting's value: kinds 'status' (API keys) and 'secret' (the mail password) are a boolean
+ *  "is set" — the key or password itself is never sent. */
 export type ConfigValue = string | number | boolean | null
 /** default = the app's own default; env = the server's environment / .env (`env_name`);
  *  admin = changed on the Settings page; code = fixed in this release. */
 export type ConfigSource = 'default' | 'env' | 'admin' | 'code'
-export type ConfigKind = 'choice' | 'number' | 'integer' | 'text' | 'status'
-export type ConfigGroup = 'models' | 'spending' | 'limits' | 'keys' | 'about'
+export type ConfigKind = 'choice' | 'number' | 'integer' | 'text' | 'email' | 'secret' | 'status'
+export type ConfigGroup = 'models' | 'spending' | 'mail' | 'limits' | 'keys' | 'about'
 
 /** One setting as the backend runs it now (GET /admin/config items; PUT/DELETE /admin/config/{key}). */
 export interface ConfigItem {

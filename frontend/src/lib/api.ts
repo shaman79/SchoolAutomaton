@@ -298,6 +298,9 @@ export const api = {
   adminResetConfig: (token: string, key: string) =>
     request<unknown>(`/admin/config/${encodeURIComponent(key)}`, { method: 'DELETE', bearer: token }),
   adminContent: (token: string) => request<unknown>('/admin/content', { bearer: token }),
+  /** Send a test email with the mail settings in effect (204; 409/502 with a reason code). */
+  adminTestMail: (token: string, to: string) =>
+    request<void>('/admin/mail/test', { method: 'POST', body: { to }, bearer: token }),
 }
 
 // --------------------------------------------------------------------------- SSE generation progress

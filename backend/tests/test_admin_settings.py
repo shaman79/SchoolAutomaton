@@ -1,4 +1,5 @@
-"""Admin → Settings: see what the backend runs with, change the models / daily budget at runtime.
+"""Admin → Settings: see what the backend runs with, change the models / daily budget / mail server
+at runtime.
 
 Precedence: an admin change > the server's environment / .env > the app default. A change applies to
 the very next AI call, survives a restart, and "undo" returns to what the process started with."""
@@ -6,6 +7,7 @@ the very next AI call, survives a restart, and "undo" returns to what the proces
 from __future__ import annotations
 
 import logging
+import smtplib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -16,7 +18,7 @@ from sqlalchemy import select
 from app.core.config import Settings, settings
 from app.core.constants import PROMPT_VERSION
 from app.core.pricing import price_for
-from app.core.security import hash_password
+from app.core.security import decrypt_secret, hash_password
 from app.db.session import SessionLocal
 from app.llm import client as llm_client
 from app.models import AdminUser, AppSetting, GenerationUsage
@@ -241,6 +243,20 @@ async def test_the_daily_budget_change_is_what_the_cap_uses(client):
         ("daily_budget_usd", 0.004),  # would round to 0 = no cap at all
         ("daily_budget_usd", 12.555),
         ("daily_budget_usd", True),
+        ("smtp_port", 0),
+        ("smtp_port", 65536),
+        ("smtp_port", "587"),
+        ("smtp_port", 587.5),
+        ("smtp_security", "none"),  # the login would cross the network in the clear
+        ("smtp_host", ""),
+        ("smtp_host", "   "),
+        ("smtp_host", "smtp.example.cz\nRCPT TO:<x@y.cz>"),
+        ("smtp_host", "h" * (runtime_settings.TEXT_MAX_CHARS + 1)),
+        ("smtp_username", 5),
+        ("smtp_password", ""),
+        ("smtp_password", "pass\nword"),
+        ("smtp_from", "not an address"),
+        ("smtp_from", "app@example.cz\r\nBcc: x@y.cz"),  # a header injected into every mail
     ],
 )
 async def test_invalid_values_are_refused_and_change_nothing(client, key, value):
@@ -253,7 +269,7 @@ async def test_invalid_values_are_refused_and_change_nothing(client, key, value)
 
 
 @pytest.mark.asyncio
-async def test_only_the_models_and_budget_can_be_changed(client):
+async def test_limits_and_api_keys_can_only_be_changed_on_the_server(client):
     headers = await _token(client)
     r = await client.put(f"{API}/config/rate_per_min", json={"value": 5}, headers=headers)
     assert r.status_code == 400
@@ -357,3 +373,157 @@ async def test_admin_timestamps_carry_their_utc_zone(client):
     r = await client.get(f"{API}/audit", headers=await _token(client))
     assert r.status_code == 200, r.text
     assert r.json()["items"][0]["ts"].endswith(("+00:00", "Z"))
+
+
+# -------------------------------------------------------------------------------------------- mail
+
+SMTP_PASSWORD = "app-password-1234"  # noqa: S105 — a test value
+
+
+async def _set_mail(client, headers, **values) -> None:
+    mail = {"smtp_host": "smtp.example.cz", "smtp_port": 587, "smtp_security": "starttls",
+            "smtp_username": "school@example.cz", "smtp_password": SMTP_PASSWORD,
+            "smtp_from": "school@example.cz", **values}
+    for key, value in mail.items():
+        r = await client.put(f"{API}/config/{key}", json={"value": value}, headers=headers)
+        assert r.status_code == 200, r.text
+
+
+def _fake_smtp(monkeypatch, log: list, fail: Exception | None = None):
+    """smtplib's SMTP / SMTP_SSL, recording the conversation instead of opening a connection."""
+
+    class Fake:
+        def __init__(self, host, port, timeout=None, context=None):
+            if fail is not None:
+                raise fail
+            log.append(("connect", type(self).__name__, host, port))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def starttls(self, context=None):
+            log.append(("starttls",))
+
+        def login(self, username, password):
+            log.append(("login", username, password))
+
+        def send_message(self, message):
+            log.append(("send", message["From"], message["To"], message["Subject"]))
+
+    monkeypatch.setattr(smtplib, "SMTP", type("SMTP", (Fake,), {}))
+    monkeypatch.setattr(smtplib, "SMTP_SSL", type("SMTP_SSL", (Fake,), {}))
+
+
+@pytest.mark.asyncio
+async def test_the_mail_password_is_stored_encrypted_and_never_shown(client, caplog):
+    headers = await _token(client)
+    with caplog.at_level(logging.WARNING, logger="schoolautomaton.admin"):
+        r = await client.put(f"{API}/config/smtp_password", json={"value": SMTP_PASSWORD}, headers=headers)
+        assert r.status_code == 200, r.text
+        assert r.json()["value"] is True and r.json()["kind"] == "secret"
+        config = await client.get(f"{API}/config", headers=headers)
+        assert _item(config.json(), "smtp_password")["value"] is True
+        assert settings.smtp_password == SMTP_PASSWORD  # in use at once
+        async with SessionLocal() as db:
+            row = await db.get(AppSetting, "smtp_password")
+            assert row.is_secret is True and SMTP_PASSWORD not in str(row.value_json)
+            assert decrypt_secret(row.value_json) == SMTP_PASSWORD
+
+        undone = await client.delete(f"{API}/config/smtp_password", headers=headers)
+        assert undone.json()["value"] is False and settings.smtp_password == ""
+    assert "smtp_password" in caplog.text  # the change is logged ...
+    for text in (r.text, config.text, undone.text, caplog.text):
+        assert SMTP_PASSWORD not in text  # ... but never the password
+
+
+@pytest.mark.asyncio
+async def test_the_mail_password_comes_back_after_a_restart(client, caplog):
+    from app.main import _load_admin_settings  # noqa: PLC0415
+
+    await _set_mail(client, await _token(client))
+    runtime_settings.reset_for_tests()
+    runtime_settings._state = None
+    settings.__pydantic_fields_set__.difference_update(EDITABLE)
+    assert settings.smtp_password == "" and settings.smtp_host == ""
+    with caplog.at_level(logging.WARNING, logger="schoolautomaton.admin"):
+        await _load_admin_settings()
+    assert settings.smtp_password == SMTP_PASSWORD and settings.smtp_host == "smtp.example.cz"
+    assert SMTP_PASSWORD not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_stored_password_that_no_longer_decrypts_is_skipped(client, caplog):
+    # e.g. APP_SECRET was changed: the password has to be entered again, nothing else breaks.
+    async with SessionLocal() as db:
+        db.add(AppSetting(key="smtp_password", value_json="not-a-fernet-token", is_secret=True))
+        db.add(AppSetting(key="smtp_host", value_json="smtp.example.cz", is_secret=False))
+        await db.commit()
+        with caplog.at_level(logging.WARNING, logger="schoolautomaton.admin"):
+            applied = await runtime_settings.load_overrides(db)
+    assert applied == 1 and settings.smtp_password == "" and settings.smtp_host == "smtp.example.cz"
+    assert "smtp_password" in caplog.text and "decrypt" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_mail_settings_are_trimmed_and_the_sender_must_be_an_address(client):
+    headers = await _token(client)
+    r = await client.put(f"{API}/config/smtp_host", json={"value": "  smtp.example.cz "}, headers=headers)
+    assert r.json()["value"] == "smtp.example.cz"
+    r = await client.put(f"{API}/config/smtp_from", json={"value": " Skola@Example.CZ "}, headers=headers)
+    assert r.json()["value"] == "Skola@example.cz" == settings.smtp_from
+    r = await client.put(f"{API}/config/smtp_port", json={"value": 465}, headers=headers)
+    assert r.json()["value"] == 465 == settings.smtp_port
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("security", "connection"), [("starttls", "SMTP"), ("ssl", "SMTP_SSL")])
+async def test_a_test_mail_goes_through_the_server_set_here(client, monkeypatch, security, connection):
+    headers = await _token(client)
+    await _set_mail(client, headers, smtp_security=security, smtp_port=465 if security == "ssl" else 587)
+    log: list = []
+    _fake_smtp(monkeypatch, log)
+    r = await client.post(f"{API}/mail/test", json={"to": "parent@example.cz"}, headers=headers)
+    assert r.status_code == 204, r.text
+    port = 465 if security == "ssl" else 587
+    assert log[0] == ("connect", connection, "smtp.example.cz", port)
+    assert (("starttls",) in log) is (security == "starttls")
+    assert ("login", "school@example.cz", SMTP_PASSWORD) in log
+    assert log[-1] == ("send", "school@example.cz", "parent@example.cz", "SchoolAutomaton: test email")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted"), "auth"),
+        (ConnectionRefusedError(111, "Connection refused"), "connect"),
+        (TimeoutError("timed out"), "timeout"),
+    ],
+)
+async def test_a_failed_test_mail_says_what_went_wrong(client, monkeypatch, caplog, failure, reason):
+    headers = await _token(client)
+    r = await client.post(f"{API}/mail/test", json={"to": "parent@example.cz"}, headers=headers)
+    assert r.status_code == 409 and r.json()["detail"] == "not_configured"
+
+    await _set_mail(client, headers)
+    _fake_smtp(monkeypatch, [], fail=failure)
+    with caplog.at_level(logging.WARNING, logger="schoolautomaton.mail"):
+        r = await client.post(f"{API}/mail/test", json={"to": "parent@example.cz"}, headers=headers)
+    assert r.status_code == 502 and r.json()["detail"] == reason
+    assert "smtp.example.cz" in caplog.text and SMTP_PASSWORD not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_only_an_admin_who_may_edit_can_send_a_test_mail(client, monkeypatch):
+    log: list = []
+    _fake_smtp(monkeypatch, log)
+    await _set_mail(client, await _token(client))
+    body = {"to": "parent@example.cz"}
+    assert (await client.post(f"{API}/mail/test", json=body)).status_code == 401
+    assert (await client.post(f"{API}/mail/test", json=body, headers=await _viewer(client))).status_code == 403
+    r = await client.post(f"{API}/mail/test", json={"to": "x@y.cz\r\nBcc: z@y.cz"}, headers=await _token(client))
+    assert r.status_code == 422
+    assert log == []

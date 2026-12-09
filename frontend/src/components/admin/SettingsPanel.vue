@@ -2,8 +2,9 @@
 /**
  * Admin → Settings (GET /admin/config): what the backend runs with right now and where each value
  * comes from, today's AI spending against the daily budget, and which models really answered today.
- * An admin who may edit can switch the AI models and change the daily budget (PUT /admin/config/{key})
- * or undo such a change (DELETE); everything else is changed on the server and only shown here.
+ * An admin who may edit can switch the AI models, change the daily budget and set up the mail server
+ * (PUT /admin/config/{key}) or undo such a change (DELETE), and send a test email (POST
+ * /admin/mail/test); everything else is changed on the server and only shown here.
  *
  * Mobile-first: stacked rows and full-width controls on phones. Emits `unauthorized` on a 401/403
  * so the parent view can send the admin back to the login.
@@ -12,7 +13,7 @@ import { computed, onMounted, ref } from 'vue'
 
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { toast } from '@/components/common/useToasts'
-import { api } from '@/lib/api'
+import { ApiError, api } from '@/lib/api'
 
 import ConfigItemRow from './ConfigItemRow.vue'
 import ConfigReadList from './ConfigReadList.vue'
@@ -73,9 +74,10 @@ const items = computed(() => data.value?.items ?? [])
 const canEdit = computed(() => data.value?.can_edit === true)
 const inGroup = (group: string) => items.value.filter((i) => i.group === group)
 
-const KNOWN_GROUPS = ['models', 'spending', 'limits', 'keys', 'about']
+const KNOWN_GROUPS = ['models', 'spending', 'mail', 'limits', 'keys', 'about']
 const modelItems = computed(() => inGroup('models'))
 const spendingItems = computed(() => inGroup('spending'))
+const mailItems = computed(() => inGroup('mail'))
 /** Read-only sections in display order; settings of a group this build doesn't know go to "Other". */
 const otherSections = computed(() =>
   [
@@ -114,6 +116,37 @@ function costText(u: ModelUsageToday): string {
 /** Which model settings name this model now ("In use: Main AI model") — to verify a switch. */
 function inUseAs(u: ModelUsageToday): string[] {
   return modelItems.value.filter((i) => i.value === u.model).map((i) => label(i.key))
+}
+
+// --------------------------------------------------------------------------- test email
+const testTo = ref('')
+const testing = ref(false)
+const testError = ref<string | null>(null)
+const MAIL_ERRORS = ['not_configured', 'connect', 'timeout', 'tls', 'auth', 'rejected', 'failed']
+
+async function sendTestMail() {
+  const to = testTo.value.trim()
+  if (!to || testing.value) return
+  testing.value = true
+  testError.value = null
+  try {
+    await api.adminTestMail(props.token, to)
+    toast.success(t('admin.settings.mail.test_sent', { to }))
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 403 && e.detail === 'Read-only role') {
+      testError.value = t('admin.settings.error_read_only')
+    } else if (isUnauthorized(e)) {
+      emit('unauthorized')
+    } else if (e instanceof ApiError && e.status === 422) {
+      testError.value = t('admin.settings.mail.errors.invalid_to')
+    } else if (e instanceof ApiError && typeof e.detail === 'string' && MAIL_ERRORS.includes(e.detail)) {
+      testError.value = t(`admin.settings.mail.errors.${e.detail}`)
+    } else {
+      testError.value = t('admin.settings.mail.errors.send')
+    }
+  } finally {
+    testing.value = false
+  }
 }
 
 const noteClass = 'flex items-start gap-2 rounded-[var(--radius-btn)] p-3 text-sm'
@@ -251,6 +284,81 @@ const noteClass = 'flex items-start gap-2 rounded-[var(--radius-btn)] p-3 text-s
             </li>
           </ul>
         </div>
+      </section>
+
+      <!-- Mail -->
+      <section
+        v-if="mailItems.length"
+        class="sa-card flex flex-col gap-4 p-4"
+        aria-labelledby="cfg-sec-mail"
+        data-test="section-mail"
+      >
+        <div class="flex flex-col gap-1">
+          <h2 id="cfg-sec-mail" class="text-lg font-bold">{{ t('admin.settings.sections.mail') }}</h2>
+          <p class="text-sm text-[var(--color-ink-soft)]">{{ t('admin.settings.mail.intro') }}</p>
+        </div>
+        <ul v-if="editableOf(mailItems).length" class="flex flex-col divide-y divide-[var(--color-line)]">
+          <li v-for="item in editableOf(mailItems)" :key="item.key" class="py-4 first:pt-0 last:pb-0">
+            <ConfigItemRow
+              :item="item"
+              :token="token"
+              :can-edit="canEdit"
+              @updated="onUpdated"
+              @unauthorized="emit('unauthorized')"
+            />
+          </li>
+        </ul>
+        <ConfigReadList v-if="readOnlyOf(mailItems).length" :items="readOnlyOf(mailItems)" />
+
+        <form
+          v-if="canEdit"
+          class="flex flex-col gap-2 border-t border-[var(--color-line)] pt-4"
+          :aria-busy="testing ? 'true' : undefined"
+          data-test="mail-test"
+          @submit.prevent="sendTestMail"
+        >
+          <h3 class="text-base font-bold">{{ t('admin.settings.mail.test_title') }}</h3>
+          <p id="cfg-mail-test-help" class="text-sm text-[var(--color-ink-soft)]">{{ t('admin.settings.mail.test_help') }}</p>
+          <label for="cfg-mail-test-to" class="text-sm font-medium">{{ t('admin.settings.mail.test_to') }}</label>
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              id="cfg-mail-test-to"
+              v-model="testTo"
+              type="email"
+              autocomplete="email"
+              autocapitalize="none"
+              spellcheck="false"
+              class="min-h-[var(--tap-min)] w-full min-w-0 rounded-[var(--radius-btn)] border border-[var(--color-line)] bg-[var(--color-surface-2)] px-3 sm:flex-1"
+              :disabled="testing"
+              :aria-invalid="testError ? 'true' : undefined"
+              :aria-describedby="testError ? 'cfg-mail-test-help cfg-mail-test-error' : 'cfg-mail-test-help'"
+            />
+            <button
+              type="submit"
+              class="sa-btn sa-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              :disabled="testing || !testTo.trim()"
+              data-test="mail-test-send"
+            >
+              {{ t('admin.settings.mail.test_send') }}
+            </button>
+          </div>
+          <p
+            v-if="testError"
+            id="cfg-mail-test-error"
+            role="alert"
+            :class="noteClass"
+            class="border-l-4 border-[var(--color-coral)]"
+            style="background: var(--color-surface-2)"
+            data-test="mail-test-error"
+          >
+            <span
+              aria-hidden="true"
+              class="inline-grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold text-[var(--color-on-coral)]"
+              style="background: var(--color-coral)"
+            >!</span>
+            <span>{{ testError }}</span>
+          </p>
+        </form>
       </section>
 
       <!-- Limits, API keys, About (+ anything newer this build doesn't know) -->

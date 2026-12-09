@@ -28,10 +28,11 @@ from ....schemas.admin import (
     ConfigUpdateIn,
     ContentRecord,
     DashboardOut,
+    MailTestIn,
     TokenOut,
 )
 from ....schemas.common import Page
-from ....services import runtime_settings
+from ....services import mail_service, runtime_settings
 from ...deps import client_ip_hash, get_current_admin, get_db
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -179,7 +180,7 @@ async def put_config(
     admin: AdminUser = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """Change an editable setting (models, daily budget). Applies at once and survives restarts."""
+    """Change an editable setting (models, daily budget, mail). Applies at once and survives restarts."""
     if admin.role != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Read-only role")
     try:
@@ -201,6 +202,26 @@ async def delete_config(
         return await runtime_settings.clear_override(db, key, admin)
     except (LookupError, ValueError) as exc:
         raise _config_error(exc) from exc
+
+
+@router.post("/mail/test", status_code=status.HTTP_204_NO_CONTENT)
+async def send_test_mail(body: MailTestIn, admin: AdminUser = Depends(get_current_admin)):
+    """Send a test email with the mail settings in effect: shows the server, login and sender work.
+    409 ``not_configured`` without a server or sender; 502 with what went wrong (``connect``,
+    ``timeout``, ``tls``, ``auth``, ``rejected``, ``failed``) when sending fails."""
+    if admin.role != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Read-only role")
+    try:
+        await mail_service.send_mail(
+            body.to,
+            subject=f"{cfg.app_name}: test email",
+            text=f"This is a test email from {cfg.app_name} (admin → Settings → Mail).\n"
+            "If you can read it, sending mail works.\n",
+        )
+    except mail_service.MailNotConfigured as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "not_configured") from exc
+    except mail_service.MailError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, exc.reason) from exc
 
 
 @router.get("/content", response_model=list[ContentRecord])

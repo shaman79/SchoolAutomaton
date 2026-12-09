@@ -1,11 +1,13 @@
 <script setup lang="ts">
 /**
- * Admin → Settings: one setting an admin can change (an AI model, the daily budget).
+ * Admin → Settings: one setting an admin can change (an AI model, the daily budget, the mail server).
  *
  * Shows the value in effect, where it comes from (app default / the server's .env / changed here /
  * built in) and — for an admin who may edit — a control + Save, and Undo for a change made here.
  * A model change asks for an inline confirmation first: it switches every new lesson, quiz and
  * answer check at once. On a failure the input stays as typed and the error shows on this row.
+ * A secret (the mail password) only ever reads Set / Not set; its field starts empty and is typed
+ * fresh to replace it.
  *
  * Emits `updated` with the ConfigItem the server returns, `unauthorized` on a 401/403.
  */
@@ -108,12 +110,14 @@ const describedBy = computed(() =>
     .join(' '),
 )
 
-const undoText = computed(() =>
-  t(`${P}.undo`, {
-    value: formatValue(props.item, props.item.base_value),
-    source: baseSourceWord(props.item.base_source),
-  }),
-)
+const undoText = computed(() => {
+  const { base_value: base, base_source } = props.item
+  const source = baseSourceWord(base_source)
+  // An empty base (no mail server yet) would read "back to —".
+  return base === null || base === ''
+    ? t(`${P}.undo_empty`, { source })
+    : t(`${P}.undo`, { value: formatValue(props.item, base), source })
+})
 
 function rangeError(): string | null {
   const v = draftNumber.value
@@ -299,7 +303,11 @@ const fieldClass =
             {{ t('admin.settings.unlisted', { value: String(item.value) }) }}
           </option>
           <option v-for="c in item.choices" :key="c" :value="c">
-            {{ c === item.default_value ? t('admin.settings.recommended', { value: c }) : c }}
+            {{
+              c === item.default_value
+                ? t('admin.settings.recommended', { value: formatValue(item, c) })
+                : formatValue(item, c)
+            }}
           </option>
         </select>
         <input
@@ -316,12 +324,16 @@ const fieldClass =
           :aria-describedby="describedBy"
           @keydown.enter.prevent="onSave"
         />
+        <!-- new-password: a browser must not fill in the admin's own saved login here -->
         <input
           v-else
           :id="ids.input"
           ref="inputEl"
           v-model="draft"
-          type="text"
+          :type="item.kind === 'secret' ? 'password' : item.kind === 'email' ? 'email' : 'text'"
+          :autocomplete="item.kind === 'secret' ? 'new-password' : 'off'"
+          autocapitalize="none"
+          spellcheck="false"
           :class="fieldClass"
           :disabled="busy"
           :aria-invalid="error ? 'true' : undefined"

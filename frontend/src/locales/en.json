@@ -321,6 +321,7 @@
       "sections": {
         "models": "AI models",
         "spending": "AI spending today",
+        "mail": "Mail",
         "limits": "Limits",
         "keys": "API keys",
         "about": "About this server",
@@ -342,6 +343,34 @@
         "daily_budget_usd": {
           "label": "Daily AI budget",
           "help": "New lessons and quizzes pause for the rest of the day (UTC) once AI spending reaches this amount in US dollars. 0 turns the cap off."
+        },
+        "smtp_host": {
+          "label": "Mail server (SMTP)",
+          "help": "For example smtp.seznam.cz or smtp.gmail.com."
+        },
+        "smtp_port": {
+          "label": "Port",
+          "help": "Usually 587 with STARTTLS, 465 with SSL/TLS."
+        },
+        "smtp_security": {
+          "label": "Security",
+          "help": "How the connection is encrypted. Your provider's mail settings say which one.",
+          "choices": {
+            "starttls": "STARTTLS",
+            "ssl": "SSL/TLS"
+          }
+        },
+        "smtp_username": {
+          "label": "User name",
+          "help": "Usually the whole email address."
+        },
+        "smtp_password": {
+          "label": "Password",
+          "help": "Stored encrypted and never shown again. To change it, type a new one."
+        },
+        "smtp_from": {
+          "label": "Sender address",
+          "help": "The address emails come from. It usually has to belong to the account above."
         },
         "rate_per_min": {
           "label": "Requests per learner per minute"
@@ -416,6 +445,7 @@
       "unlisted": "{value} (in use, not on the list)",
       "save": "Save",
       "undo": "Undo — back to {value} ({source})",
+      "undo_empty": "Undo — back to empty ({source})",
       "confirm_title": "Switch to {value}?",
       "confirm_undo_title": "Switch back to {value}?",
       "confirm_model": "Every new lesson, quiz and answer check uses this model from now on.",
@@ -443,6 +473,25 @@
         "price_unknown": "price unknown",
         "last_call": "last call {time}",
         "in_use_as": "In use: {label}"
+      },
+      "mail": {
+        "intro": "The server the app sends email through. Leave the server empty and no email goes out. Many providers want an app password here instead of the usual one.",
+        "test_title": "Send a test email",
+        "test_help": "Sends a short email with the settings above, to check that they work.",
+        "test_to": "To",
+        "test_send": "Send test email",
+        "test_sent": "Test email sent to {to}. Check the inbox, and the spam folder too.",
+        "errors": {
+          "not_configured": "Fill in the mail server and the sender address first.",
+          "connect": "Could not connect to the mail server. Check its name and the port.",
+          "timeout": "The mail server did not answer in time. Check the port and the security setting (STARTTLS usually 587, SSL/TLS usually 465).",
+          "tls": "The secure connection failed. Check that the security setting matches the port (STARTTLS usually 587, SSL/TLS usually 465).",
+          "auth": "The mail server refused the login. Check the user name and password; many providers want an app password.",
+          "rejected": "The mail server refused the email. Check the sender address; it usually has to belong to the account.",
+          "failed": "Sending failed. The server log has the details.",
+          "invalid_to": "Enter an email address.",
+          "send": "Could not send. Check the connection and try again."
+        }
       },
       "status": {
         "set": "Set",
