@@ -1,3 +1,6 @@
+// First: it takes in saved data moved from an old domain before any module reads saved data.
+import { movedAddress } from './lib/domainMove'
+
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
 import piniaPersist from 'pinia-plugin-persistedstate'
@@ -18,6 +21,7 @@ import './style/main.css'
 import App from './App.vue'
 import { toast } from './components/common/useToasts'
 import { EDUCATION_LOCALES, educationLocaleFromBrowser, i18n, setLocale } from './i18n'
+import { api } from './lib/api'
 import { installChunkReload } from './lib/chunkReload'
 import { installViewportResync } from './lib/viewportResync'
 import router from './router'
@@ -73,3 +77,12 @@ installChunkReload(router, () => {
 })
 
 app.mount('#app')
+
+// The app moved to a new domain: opened on an old one, go there with this device's saved data.
+api
+  .getSite()
+  .then(({ public_url }) => {
+    const target = public_url && movedAddress(public_url)
+    if (target) window.location.replace(target)
+  })
+  .catch((error: unknown) => console.warn('Could not ask the server where the app lives.', error))

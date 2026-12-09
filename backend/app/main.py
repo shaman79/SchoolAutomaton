@@ -196,4 +196,11 @@ async def health():
     return {"status": "ok", "db": "ok", "active_generations": task_registry.active_count()}
 
 
+@app.get("/api/v1/site", tags=["meta"])
+async def site():
+    """Where the app lives (SA_PUBLIC_URL; null = wherever it is opened). Opened on another domain,
+    the app moves there with the device's saved data (frontend lib/domainMove.ts)."""
+    return {"public_url": settings.public_url or None}
+
+
 app.include_router(api_router)
