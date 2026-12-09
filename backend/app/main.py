@@ -138,7 +138,7 @@ async def _catch_up_streaks() -> None:
 _docs = {} if not settings.is_production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
 app = FastAPI(
-    title="SchoolAutomaton API",
+    title="EduMaton API",
     version="0.1.0",
     description="Sanitize a student prompt, generate study materials or an interactive test, gamify.",
     lifespan=lifespan,

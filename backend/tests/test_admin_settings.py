@@ -491,7 +491,7 @@ async def test_a_test_mail_goes_through_the_server_set_here(client, monkeypatch,
     assert log[0] == ("connect", connection, "smtp.example.cz", port)
     assert (("starttls",) in log) is (security == "starttls")
     assert ("login", "school@example.cz", SMTP_PASSWORD) in log
-    assert log[-1] == ("send", "school@example.cz", "parent@example.cz", "SchoolAutomaton: test email")
+    assert log[-1] == ("send", "school@example.cz", "parent@example.cz", "EduMaton: test email")
 
 
 @pytest.mark.asyncio

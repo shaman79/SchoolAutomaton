@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * SchoolAutomaton brand mark — a friendly robot ("automaton") in a graduation cap ("school").
+ * EduMaton brand mark — a friendly robot ("automaton") in a graduation cap ("edu"); the same
+ * artwork as public/favicon.svg.
  * Crisp vector at any size, themeable via the brand tokens. Decorative by default (aria-hidden):
  * the parent (e.g. the header home link) provides the accessible name.
  */
@@ -26,18 +27,25 @@ withDefaults(defineProps<{ size?: number | string; title?: string }>(), { size: 
       </linearGradient>
     </defs>
     <rect width="64" height="64" rx="15" fill="url(#saLogoBg)" />
-    <rect x="11.5" y="34" width="5" height="8" rx="2.5" fill="#18c29c" />
-    <rect x="47.5" y="34" width="5" height="8" rx="2.5" fill="#18c29c" />
-    <rect x="16" y="27" width="32" height="22" rx="9" fill="#ffffff" />
-    <circle cx="26" cy="38" r="3" fill="#2a2350" />
-    <circle cx="38" cy="38" r="3" fill="#2a2350" />
-    <circle cx="25" cy="37" r="0.9" fill="#ffffff" />
-    <circle cx="37" cy="37" r="0.9" fill="#ffffff" />
-    <path d="M26 43 Q32 48 38 43" fill="none" stroke="#2a2350" stroke-width="2.4" stroke-linecap="round" />
-    <path d="M32 13 L55 21 L32 29 L9 21 Z" fill="#2a2350" />
-    <circle cx="32" cy="21" r="2.4" fill="#ffb020" />
-    <path d="M32 21 Q49 18 55 21 L55 32" fill="none" stroke="#ffb020" stroke-width="2" stroke-linecap="round" />
-    <circle cx="55" cy="34" r="2.6" fill="#ffb020" />
+    <rect x="5.5" y="36" width="6.5" height="12" rx="3.25" fill="#18c29c" />
+    <rect x="52" y="36" width="6.5" height="12" rx="3.25" fill="#18c29c" />
+    <rect x="9.5" y="26.5" width="45" height="30" rx="12" fill="#ffffff" />
+    <rect x="15" y="32" width="34" height="19" rx="9.5" fill="#1e1b4b" />
+    <path d="M20.5 43.5 Q24.5 37.5 28.5 43.5" fill="none" stroke="#3ee8bd" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M35.5 43.5 Q39.5 37.5 43.5 43.5" fill="none" stroke="#3ee8bd" stroke-width="3.2" stroke-linecap="round" />
+    <g transform="rotate(-7 32 18)">
+      <path d="M19.5 21 H44.5 V28.5 Q32 32 19.5 28.5 Z" fill="#1e1b4b" />
+      <path
+        d="M32 8 L59 17.5 L32 27 L5 17.5 Z"
+        fill="#1e1b4b"
+        stroke="#a5b4fc"
+        stroke-width="1.2"
+        stroke-linejoin="round"
+      />
+      <circle cx="32" cy="17.5" r="2.3" fill="#ffb020" />
+      <path d="M32 17.5 Q49 15 55 18.5 V29" fill="none" stroke="#ffb020" stroke-width="2.2" stroke-linecap="round" />
+      <rect x="52.6" y="28" width="4.8" height="6.5" rx="2.2" fill="#ffb020" />
+    </g>
   </svg>
 </template>
 

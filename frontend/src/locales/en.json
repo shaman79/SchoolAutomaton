@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "SchoolAutomaton",
+    "name": "EduMaton",
     "tagline": "Learn anything, your way."
   },
   "home": {
@@ -132,7 +132,7 @@
     "copied": "Code copied!",
     "share": "Share link",
     "link_copied": "Link copied!",
-    "share_text": "Continue learning on SchoolAutomaton — tap to pick up where we left off.",
+    "share_text": "Continue learning on EduMaton — tap to pick up where we left off.",
     "created_toast": "Progress saved! Your code to continue is {code} — keep it safe (find it under ⚙ Settings).",
     "copy_failed": "Couldn't copy — long-press or select the code to copy it.",
     "qr_show": "Show QR code",
@@ -733,13 +733,13 @@
     "intro": "A parent code opens this overview on a parent's phone and lets them give lessons and quizzes to do. It can't be used to learn as the child or to change anything else.",
     "create": "Create a parent code",
     "label": "Parent code",
-    "how": "On the parent's phone, scan the QR code with the camera — or open SchoolAutomaton on a phone or computer, choose “For parents” and type the code.",
+    "how": "On the parent's phone, scan the QR code with the camera — or open EduMaton on a phone or computer, choose “For parents” and type the code.",
     "copy": "Copy code",
     "copied": "Code copied!",
     "share": "Send link",
     "link_copied": "Link copied!",
     "copy_failed": "Couldn't copy — select the code and copy it by hand.",
-    "share_text": "Follow learning in SchoolAutomaton and give tasks — just open this link.",
+    "share_text": "Follow learning in EduMaton and give tasks — just open this link.",
     "qr_alt": "QR code with the parent link",
     "last_used": "A parent last looked: {when}",
     "never_used": "No parent has opened it yet.",

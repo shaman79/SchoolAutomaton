@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     )
 
     # ---- App ----
-    app_name: str = "SchoolAutomaton"
+    app_name: str = "EduMaton"
     env: str = Field(default="development", alias="SA_ENV")
     debug: bool = Field(default=True, alias="SA_DEBUG")
 
