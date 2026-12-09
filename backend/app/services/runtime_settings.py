@@ -6,11 +6,12 @@ Which value applies, highest first:
 2. the server's environment / ``.env`` (e.g. ``SA_MODEL_ID``);
 3. the app's own default (``core.config.Settings``).
 
-A change applies at once: every model call, budget check and limit reads ``settings`` when it runs,
-and the backend is a single process. Undoing a change returns to the value the process started with
-(2, else 3). Only the models and the daily budget are editable, models from a fixed list this app
-was evaluated with — a typo there would fail every lesson. API keys stay in ``.env``: they are only
-ever reported as set / not set.
+A change applies at once: every model call, budget check, limit and email reads ``settings`` when it
+runs, and the backend is a single process. Undoing a change returns to the value the process started
+with (2, else 3). Only the models, the daily budget and the mail server are editable, models from a
+fixed list this app was evaluated with — a typo there would fail every lesson. The mail password is
+stored encrypted with APP_SECRET and, like the API keys, only ever reported as set / not set — never
+sent back or logged. API keys stay in ``.env``.
 """
 
 from __future__ import annotations
@@ -19,13 +20,15 @@ import logging
 import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
-from typing import Any
+from typing import Any, get_args
 
+from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.config import Settings, settings
 from ..core.constants import PROMPT_VERSION
+from ..core.security import decrypt_secret, encrypt_secret
 from ..models import AdminUser, AppSetting, GenerationUsage
 from ..schemas.admin import AdminConfigOut, ConfigItem, ModelUsageToday
 from .cost_guard import spent_today_usd
@@ -38,6 +41,9 @@ logger = logging.getLogger("schoolautomaton.admin")
 MAIN_MODELS = ("claude-opus-5-5", "claude-opus-4-8")
 SANITIZER_MODELS = ("claude-haiku-5-5", "claude-haiku-4-5")
 BUDGET_MAX_USD = 1000.0  # a typo guard; the environment can still set any amount
+# Only encrypted connections (core.config): the mail login never crosses the network in the clear.
+SMTP_SECURITY: tuple[str, ...] = get_args(Settings.model_fields["smtp_security"].annotation)
+TEXT_MAX_CHARS = 254  # the longest email address; a host name, login or password is shorter
 
 
 @dataclass(frozen=True)
@@ -57,6 +63,12 @@ SPECS: tuple[_Spec, ...] = (
     _Spec("sanitizer_model_id", "models", "choice", editable=True, choices=SANITIZER_MODELS),
     _Spec("key_check_model_id", "models", "text"),
     _Spec("daily_budget_usd", "spending", "number", editable=True, min=0.0, max=BUDGET_MAX_USD),
+    _Spec("smtp_host", "mail", "text", editable=True),
+    _Spec("smtp_port", "mail", "integer", editable=True, min=1, max=65535),
+    _Spec("smtp_security", "mail", "choice", editable=True, choices=SMTP_SECURITY),
+    _Spec("smtp_username", "mail", "text", editable=True),
+    _Spec("smtp_password", "mail", "secret", editable=True),
+    _Spec("smtp_from", "mail", "email", editable=True),
     _Spec("rate_per_min", "limits", "integer"),
     _Spec("rate_per_day", "limits", "integer"),
     _Spec("rate_ip_multiplier", "limits", "integer"),
@@ -127,17 +139,45 @@ def validate(key: str, value: Any) -> Any:
         if not isinstance(value, str) or value not in spec.choices:
             raise InvalidValue(f"{key} must be one of: {', '.join(spec.choices)}")
         return value
-    # number
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
-        raise InvalidValue(f"{key} must be a number")
+    if spec.kind in ("text", "email", "secret"):
+        if not isinstance(value, str):
+            raise InvalidValue(f"{key} must be text")
+        if spec.kind != "secret":  # a password is taken exactly as typed
+            value = value.strip()
+        # One printable line: these go into mail headers and the SMTP conversation.
+        if not value or len(value) > TEXT_MAX_CHARS or not value.isprintable():
+            raise InvalidValue(f"{key} must be 1 to {TEXT_MAX_CHARS} characters on one line")
+        if spec.kind == "email":
+            try:
+                return validate_email(value, check_deliverability=False).normalized
+            except EmailNotValidError as exc:
+                raise InvalidValue(f"{key} must be an email address") from exc
+        return value
+    # number / integer
+    whole = spec.kind == "integer"
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int if whole else int | float)
+        or not math.isfinite(value)
+    ):
+        raise InvalidValue(f"{key} must be a {'whole ' if whole else ''}number")
     lo = spec.min if spec.min is not None else -math.inf
     hi = spec.max if spec.max is not None else math.inf
     if not lo <= value <= hi:
         raise InvalidValue(f"{key} must be between {spec.min:g} and {spec.max:g}")
+    if whole:
+        return value
     # Whole cents only: rounding would turn 0.004 into 0 — which switches the daily cap off.
     if abs(round(value, 2) - value) > 1e-9:
         raise InvalidValue(f"{key} must be in whole cents (at most two decimal places)")
     return round(float(value), 2)
+
+
+def _for_log(key: str, value: Any) -> str:
+    """A value as the server log may show it: for a secret only whether it is set."""
+    if _BY_KEY[key].kind == "secret":
+        return "(set)" if value else "(not set)"
+    return repr(value)
 
 
 def _apply(key: str, value: Any) -> None:
@@ -154,20 +194,29 @@ def _restore(key: str) -> None:
 
 async def load_overrides(db: AsyncSession) -> int:
     """Re-apply the admin changes stored in ``app_settings`` (at startup). A stored value this
-    release no longer allows (e.g. a model taken off the list) is skipped with a warning — the
-    environment / default applies instead. Returns how many were applied."""
+    release no longer allows (e.g. a model taken off the list), or a secret that no longer decrypts,
+    is skipped with a warning — the environment / default applies instead. Returns how many were
+    applied."""
     _get_state()
     rows = await db.scalars(select(AppSetting).where(AppSetting.key.in_(EDITABLE_KEYS)))
     applied = 0
     for row in rows:
+        stored = row.value_json
+        if row.is_secret:
+            stored = decrypt_secret(stored)
+            if not stored:
+                logger.warning("Ignoring the stored admin setting %s: it no longer decrypts "
+                               "(was APP_SECRET changed?)", row.key)
+                continue
         try:
-            value = validate(row.key, row.value_json)
+            value = validate(row.key, stored)
         except ValueError as exc:
-            logger.warning("Ignoring the stored admin setting %s=%r: %s", row.key, row.value_json, exc)
+            logger.warning("Ignoring the stored admin setting %s=%s: %s",
+                           row.key, _for_log(row.key, stored), exc)
             continue
         _apply(row.key, value)
         # A warning so it reaches the server log (info doesn't): it explains why .env isn't followed.
-        logger.warning("Admin setting in effect (wins over .env): %s=%r", row.key, value)
+        logger.warning("Admin setting in effect (wins over .env): %s=%s", row.key, _for_log(row.key, value))
         applied += 1
     return applied
 
@@ -176,19 +225,22 @@ async def set_override(db: AsyncSession, key: str, value: Any, admin: AdminUser)
     """Store an admin change, then apply it (only once it is committed, so a failed save never
     leaves the app running on a value that isn't stored)."""
     value = validate(key, value)
+    secret = _BY_KEY[key].kind == "secret"
+    stored = encrypt_secret(value) if secret else value
     row = await db.get(AppSetting, key)
     if row is None:
-        row = AppSetting(key=key, value_json=value, is_secret=False, updated_by=admin.id)
+        row = AppSetting(key=key, value_json=stored, is_secret=secret, updated_by=admin.id)
         db.add(row)
     else:
-        row.value_json = value
-        row.is_secret = False
+        row.value_json = stored
+        row.is_secret = secret
         row.updated_by = admin.id
         row.updated_at = datetime.now(UTC)
     await db.commit()
     before = getattr(settings, key)
     _apply(key, value)
-    logger.warning("Admin %s changed %s: %r -> %r", admin.username, key, before, value)
+    logger.warning("Admin %s changed %s: %s -> %s",
+                   admin.username, key, _for_log(key, before), _for_log(key, value))
     return (await _items(db, only=key))[0]
 
 
@@ -206,9 +258,8 @@ async def clear_override(db: AsyncSession, key: str, admin: AdminUser) -> Config
     before = getattr(settings, key)
     _restore(key)
     if before != getattr(settings, key):
-        logger.warning(
-            "Admin %s undid the change to %s: %r -> %r", admin.username, key, before, getattr(settings, key)
-        )
+        logger.warning("Admin %s undid the change to %s: %s -> %s",
+                       admin.username, key, _for_log(key, before), _for_log(key, getattr(settings, key)))
     return (await _items(db, only=key))[0]
 
 
@@ -218,8 +269,9 @@ def _aware(dt: datetime | None) -> datetime | None:
 
 
 def _default(key: str) -> Any:
+    """The app's own default; None where there is none (an empty text, e.g. no mail server)."""
     info = Settings.model_fields.get(key)
-    return None if info is None else info.default
+    return None if info is None or info.default == "" else info.default
 
 
 async def _items(db: AsyncSession, *, only: str | None = None) -> list[ConfigItem]:
@@ -258,6 +310,8 @@ async def _items(db: AsyncSession, *, only: str | None = None) -> list[ConfigIte
                                     env_name=env_name, default_value=_default(spec.key)))
             continue
         base_value, base_source = state.base[spec.key]
+        if spec.kind == "secret":  # only whether it is set — never the value
+            current, base_value = bool(current), bool(base_value)
         by_admin = spec.key in state.applied
         row = rows.get(spec.key) if by_admin else None
         items.append(ConfigItem(

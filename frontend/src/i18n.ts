@@ -52,6 +52,23 @@ const LONG: Intl.DateTimeFormatOptions = {
 const TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
 /** A short day ("3. 11." / "11/3") — when a task was given or done. */
 const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'numeric' }
+/** A day in the parent overview ("út 8. 12." / "Tue, 12/8"). */
+const WEEKDAY_DAY: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'numeric' }
+/** Chart axis: a weekday ("P" / "M") and a month ("pro" / "Dec"). */
+const WEEKDAY_NARROW: Intl.DateTimeFormatOptions = { weekday: 'narrow' }
+const MONTH_SHORT: Intl.DateTimeFormatOptions = { month: 'short' }
+/** A month in the year view ("prosinec 2026" / "December 2026"). */
+const MONTH: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' }
+
+const DATE_FORMATS = {
+  long: LONG,
+  time: TIME,
+  day: DAY,
+  weekday_day: WEEKDAY_DAY,
+  weekday_narrow: WEEKDAY_NARROW,
+  month_short: MONTH_SHORT,
+  month: MONTH,
+}
 
 export const i18n = createI18n({
   legacy: false,
@@ -59,8 +76,8 @@ export const i18n = createI18n({
   fallbackLocale: 'en',
   messages: { en, cs },
   datetimeFormats: {
-    en: { long: LONG, time: TIME, day: DAY },
-    cs: { long: LONG, time: TIME, day: DAY },
+    en: DATE_FORMATS,
+    cs: DATE_FORMATS,
   },
   pluralRules: { cs: czechPluralRule },
 })

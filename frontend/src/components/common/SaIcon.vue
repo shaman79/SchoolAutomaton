@@ -24,6 +24,11 @@ export type IconName =
   | 'qr'
   | 'clock'
   | 'users'
+  | 'refresh'
+  | 'key'
+  | 'mic'
+  | 'cap'
+  | 'question'
 
 const props = withDefaults(
   defineProps<{
@@ -97,6 +102,23 @@ const ICONS: Record<IconName, { stroke?: string; fill?: string }> = {
     // A grown-up and a child side by side — "for parents".
     stroke:
       'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M17 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM16.5 15c2.8 0 5 1.8 5 5',
+  },
+  refresh: {
+    // Two arrows in a circle — "again" / "other ones" / "review".
+    stroke: 'M19.5 10.5A7.7 7.7 0 0 0 5.6 7.4L4 9M4 4.5V9h4.5M4.5 13.5a7.7 7.7 0 0 0 13.9 3.1L20 15M20 19.5V15h-4.5',
+  },
+  key: {
+    stroke: 'M15 3.5a5.5 5.5 0 1 1-4.8 8.2L3.5 18.4V21h3v-2h2v-2h2l1.3-1.3M16.5 7.5v.01',
+  },
+  mic: {
+    stroke: 'M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6',
+  },
+  cap: {
+    // Graduation cap — "class / school year".
+    stroke: 'M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9ZM6.5 11v4.5c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3V11M21.5 9v5',
+  },
+  question: {
+    stroke: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .9-1 1.6v.4M12 16.8v.01',
   },
 }
 

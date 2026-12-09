@@ -1,8 +1,9 @@
 """Application settings (env-driven). Single source for credentials, paths and runtime knobs.
 
 Loaded once as the module-level ``settings`` singleton from the environment / .env. An admin can
-change a few of these at runtime — the models and the daily budget (``services/runtime_settings.py``,
-which wins over the environment). API keys only ever come from the environment.
+change a few of these at runtime — the models, the daily budget and the mail server
+(``services/runtime_settings.py``, which wins over the environment). API keys only ever come from
+the environment.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import base64
 import hashlib
 from functools import cached_property
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -103,6 +105,17 @@ class Settings(BaseSettings):
     # How often each connected learner's homework and marks are read (minutes); 0 turns the
     # background sync off ("Sync now" still works).
     bakalari_sync_minutes: int = Field(default=180, alias="SA_BAKALARI_SYNC_MINUTES")
+
+    # ---- Mail (services/mail_service.py) ----
+    # The SMTP server mail is sent through. Empty host or sender = mail is off. An admin can set all
+    # of these on the Settings page; the password is then stored encrypted with APP_SECRET.
+    smtp_host: str = Field(default="", alias="SA_SMTP_HOST")
+    smtp_port: int = Field(default=587, alias="SA_SMTP_PORT")
+    # Never plain text: the login must not cross the network in the clear.
+    smtp_security: Literal["starttls", "ssl"] = Field(default="starttls", alias="SA_SMTP_SECURITY")
+    smtp_username: str = Field(default="", alias="SA_SMTP_USERNAME")
+    smtp_password: str = Field(default="", alias="SA_SMTP_PASSWORD")
+    smtp_from: str = Field(default="", alias="SA_SMTP_FROM")
 
     # ---- Cost guardrails ----
     video_enabled: bool = Field(default=False, alias="SA_VIDEO_ENABLED")

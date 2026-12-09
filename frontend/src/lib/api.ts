@@ -29,6 +29,7 @@ import type {
   Quiz,
   QuizReview,
   RequestStatus,
+  StudyKind,
 } from '@/types/session'
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1'
@@ -60,6 +61,8 @@ interface RequestOpts {
   /** A parent's call (`/parent/*`), with the parent code of the child it is about. Sent as
    *  `X-Parent-Code` INSTEAD of this device's own resume code: the two realms never mix. */
   parentCode?: string
+  /** Let the request finish after the page is hidden or closed (a last small write, e.g. study time). */
+  keepalive?: boolean
 }
 
 async function request<T>(path: string, opts: RequestOpts = {}): Promise<T> {
@@ -77,6 +80,7 @@ async function request<T>(path: string, opts: RequestOpts = {}): Promise<T> {
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: opts.signal,
+      keepalive: opts.keepalive,
     })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
@@ -123,8 +127,13 @@ export const api = {
 
   getGamification: () => request<GamificationSnapshot>('/profiles/me/gamification'),
 
-  /** Parent overview of the last `days` days (activity + practised topics judged in words). */
+  /** Parent overview of the last `days` days (7, 30, or 365 = the last 12 months): time spent, what was
+   *  worked on, tasks, level/streak/badges, practised topics judged in words. */
   getSummary: (days = 7) => request<ParentSummary>(`/profiles/me/summary?days=${days}`),
+
+  /** Seconds just spent actively in a lesson / test (its request id) or a review round (none). */
+  recordStudyTime: (body: { kind: StudyKind; request_id: string | null; seconds: number }, keepalive = false) =>
+    request<void>('/profiles/me/study-time', { method: 'POST', body, keepalive }),
 
   getMyRequests: () => request<LearningSessionSummary[]>('/profiles/me/requests'),
 
@@ -289,6 +298,9 @@ export const api = {
   adminResetConfig: (token: string, key: string) =>
     request<unknown>(`/admin/config/${encodeURIComponent(key)}`, { method: 'DELETE', bearer: token }),
   adminContent: (token: string) => request<unknown>('/admin/content', { bearer: token }),
+  /** Send a test email with the mail settings in effect (204; 409/502 with a reason code). */
+  adminTestMail: (token: string, to: string) =>
+    request<void>('/admin/mail/test', { method: 'POST', body: { to }, bearer: token }),
 }
 
 // --------------------------------------------------------------------------- SSE generation progress

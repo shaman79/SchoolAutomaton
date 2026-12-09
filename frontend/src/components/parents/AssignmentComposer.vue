@@ -172,13 +172,13 @@ function replaceWith(suggestion: string): void {
       :resources="decision.resources"
     />
     <div v-else-if="decision?.type === 'clarify'" class="sa-compose__aside" role="status" aria-live="polite">
-      <p class="sa-compose__aside-title"><span aria-hidden="true">🤔</span> {{ decision.question }}</p>
+      <p class="sa-compose__aside-title"><SaIcon name="question" :size="18" /> {{ decision.question }}</p>
       <div v-if="decision.suggestions.length" class="sa-compose__chips">
         <SaChip v-for="s in decision.suggestions" :key="s" tone="primary" clickable @click="refine(s)">{{ s }}</SaChip>
       </div>
     </div>
     <div v-else-if="decision?.type === 'refuse'" class="sa-compose__aside" role="status" aria-live="polite">
-      <p class="sa-compose__aside-title"><span aria-hidden="true">💡</span> {{ decision.reason }}</p>
+      <p class="sa-compose__aside-title"><SaIcon name="hint" :size="18" /> {{ decision.reason }}</p>
       <template v-if="decision.redirect_suggestions.length">
         <p class="sa-compose__hint">{{ t('parent.refuse_try') }}</p>
         <div class="sa-compose__chips">

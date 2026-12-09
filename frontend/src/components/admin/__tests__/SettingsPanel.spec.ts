@@ -1,7 +1,8 @@
 /**
  * Admin → Settings: the owner sees which AI models / limits are really in effect and where each comes
  * from (app default, the server's .env, changed here, built in), can switch a model (after an inline
- * confirmation) or the daily budget, and undo such a change. API keys only ever read Set / Not set.
+ * confirmation) or the daily budget, set up the mail server and send a test email, and undo such a
+ * change. API keys and the mail password only ever read Set / Not set.
  */
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
@@ -10,7 +11,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
   return {
     ...actual,
-    api: { adminConfig: vi.fn(), adminSetConfig: vi.fn(), adminResetConfig: vi.fn() },
+    api: { adminConfig: vi.fn(), adminSetConfig: vi.fn(), adminResetConfig: vi.fn(), adminTestMail: vi.fn() },
   }
 })
 
@@ -422,6 +423,124 @@ describe('undo', () => {
     expect(row(w, 'model_id').find('[data-test="undo"]').text()).toBe(
       'Undo — back to claude-opus-4-8 (server setting)',
     )
+  })
+})
+
+function passwordItem(fields: Partial<ConfigItem> = {}): ConfigItem {
+  return item({
+    key: 'smtp_password',
+    group: 'mail',
+    kind: 'secret',
+    value: true,
+    source: 'admin',
+    env_name: 'SA_SMTP_PASSWORD',
+    editable: true,
+    base_value: false,
+    base_source: 'default',
+    updated_at: CHANGED_AT,
+    updated_by: 'owner',
+    ...fields,
+  })
+}
+function mailConfig(fields: Partial<AdminConfigOut> = {}): AdminConfigOut {
+  return config(fields, [
+    item({ key: 'smtp_host', group: 'mail', kind: 'text', value: 'smtp.seznam.cz', source: 'admin', editable: true, base_value: '', base_source: 'default' }),
+    item({ key: 'smtp_port', group: 'mail', kind: 'integer', value: 2525, editable: true, base_value: 2525, base_source: 'default', default_value: 2525, min: 1, max: 65535 }),
+    item({
+      key: 'smtp_security',
+      group: 'mail',
+      kind: 'choice',
+      value: 'starttls',
+      editable: true,
+      base_value: 'starttls',
+      base_source: 'default',
+      default_value: 'starttls',
+      choices: ['starttls', 'ssl'],
+    }),
+    item({ key: 'smtp_from', group: 'mail', kind: 'email', value: null, editable: true, base_source: 'default' }),
+    passwordItem(),
+  ])
+}
+
+describe('mail', () => {
+  it('the password reads Set / Not set, and its field starts empty and is typed fresh', async () => {
+    mocked.adminConfig.mockResolvedValue(mailConfig())
+    const saved = passwordItem({ updated_at: '2026-10-29T10:00:00Z' })
+    mocked.adminSetConfig.mockResolvedValue(saved)
+    const w = await mountPanel()
+    const password = row(w, 'smtp_password')
+    expect(password.find('[data-test="value"]').text()).toBe('Set')
+    const input = password.find('input')
+    expect(input.attributes('type')).toBe('password')
+    // Not the admin's own saved login, filled in by the browser.
+    expect(input.attributes('autocomplete')).toBe('new-password')
+    expect((input.element as HTMLInputElement).value).toBe('')
+    expect(password.find('[data-test="undo"]').text()).toBe('Undo — back to Not set (app default)')
+
+    await input.setValue('new app password')
+    await password.find('[data-test="save"]').trigger('click')
+    await flushPromises()
+    expect(password.find('[data-test="confirm"]').exists()).toBe(false)
+    expect(mocked.adminSetConfig).toHaveBeenCalledWith(TOKEN, 'smtp_password', 'new app password')
+    expect(toastTexts()).toEqual(['Password: now Set.'])
+    expect((password.find('input').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('the other fields read plainly: an email field, a port without grouping, the security in words', async () => {
+    mocked.adminConfig.mockResolvedValue(mailConfig())
+    setLocale('cs')
+    const w = await mountPanel()
+    expect(w.find('#cfg-sec-mail').text()).toBe('E-mail')
+    expect(row(w, 'smtp_from').find('input').attributes('type')).toBe('email')
+    expect(row(w, 'smtp_from').find('[data-test="value"]').text()).toBe('—')
+    expect(row(w, 'smtp_port').find('[data-test="value"]').text()).toBe('2525')
+    const options = row(w, 'smtp_security').findAll('option').map((o) => o.text())
+    expect(options).toEqual(['STARTTLS (doporučeno)', 'SSL/TLS'])
+    expect(row(w, 'smtp_security').find('[data-test="value"]').text()).toBe('STARTTLS')
+    expect(row(w, 'smtp_host').find('[data-test="undo"]').text()).toBe('Vrátit zpět na prázdné (výchozí hodnota)')
+  })
+
+  it('sends a test email to the address typed and says so', async () => {
+    mocked.adminConfig.mockResolvedValue(mailConfig())
+    mocked.adminTestMail.mockResolvedValue(undefined)
+    const w = await mountPanel()
+    const form = w.find('[data-test="mail-test"]')
+    expect(form.find('[data-test="mail-test-send"]').attributes('disabled')).toBeDefined()
+    const to = form.find('input[type="email"]')
+    expect(w.find(`label[for="${to.attributes('id')}"]`).text()).toBe('To')
+    await to.setValue(' parent@example.cz ')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(mocked.adminTestMail).toHaveBeenCalledWith(TOKEN, 'parent@example.cz')
+    expect(toastTexts()).toEqual(['Test email sent to parent@example.cz. Check the inbox, and the spam folder too.'])
+    expect(form.find('[data-test="mail-test-error"]').exists()).toBe(false)
+  })
+
+  it.each([
+    [new ApiError(502, 'auth', undefined, 'auth'), 'admin.settings.mail.errors.auth'],
+    [new ApiError(409, 'not_configured', undefined, 'not_configured'), 'admin.settings.mail.errors.not_configured'],
+    [new ApiError(422, 'invalid', undefined, [{ msg: 'value is not a valid email address' }]), 'admin.settings.mail.errors.invalid_to'],
+    [new ApiError(0, 'Network request failed', 'network'), 'admin.settings.mail.errors.send'],
+  ])('says in words why a test email failed (%s)', async (failure, message) => {
+    mocked.adminConfig.mockResolvedValue(mailConfig())
+    mocked.adminTestMail.mockRejectedValue(failure)
+    const w = await mountPanel()
+    const form = w.find('[data-test="mail-test"]')
+    await form.find('input[type="email"]').setValue('parent@example.cz')
+    await form.trigger('submit')
+    await flushPromises()
+    const err = form.find('[data-test="mail-test-error"]')
+    expect(err.attributes('role')).toBe('alert')
+    expect(err.text()).toContain(tr(message))
+    expect(toastTexts()).toEqual([])
+  })
+
+  it('a read-only account sees the mail settings but cannot send a test email', async () => {
+    mocked.adminConfig.mockResolvedValue(mailConfig({ can_edit: false }))
+    const w = await mountPanel()
+    expect(row(w, 'smtp_password').find('[data-test="value"]').text()).toBe('Set')
+    expect(w.find('[data-test="mail-test"]').exists()).toBe(false)
+    expect(w.findAll('input')).toHaveLength(0)
   })
 })
 

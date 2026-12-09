@@ -235,8 +235,6 @@ async function remove(a: Assignment): Promise<void> {
   color: var(--color-primary-strong);
   font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
   vertical-align: 0.1em;
 }
 .sa-alist__status {

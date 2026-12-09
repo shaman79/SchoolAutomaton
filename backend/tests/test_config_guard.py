@@ -52,3 +52,9 @@ def test_development_allows_defaults():
 def test_test_env_allows_defaults():
     s = Settings(SA_ENV="test", APP_SECRET=_DEV_SECRET, ADMIN_PASSWORD="admin")
     assert s.env == "test"
+
+
+def test_mail_without_encryption_refuses_to_boot():
+    # The mail login must never cross the network in the clear, whatever the .env says.
+    with pytest.raises(ValueError, match="smtp_security|SA_SMTP_SECURITY"):
+        Settings(SA_SMTP_SECURITY="none")

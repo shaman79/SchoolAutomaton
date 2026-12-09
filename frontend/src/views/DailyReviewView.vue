@@ -27,6 +27,7 @@ import CorrectAnswer from '@/components/questions/CorrectAnswer.vue'
 import { speechLang } from '@/lib/speechLang'
 import QuestionRenderer from '@/components/questions/QuestionRenderer.vue'
 import { useCelebration } from '@/composables/useCelebration'
+import { useStudyTime } from '@/composables/useStudyTime'
 import { ApiError, api } from '@/lib/api'
 import { answerErrorKey } from '@/lib/errors'
 import { usePrefsStore } from '@/stores/prefs'
@@ -41,6 +42,7 @@ const { t } = useI18n()
 const prefs = usePrefsStore()
 const session = useSessionStore()
 const { celebrateCorrect, celebrateLevelUp } = useCelebration()
+useStudyTime('review', null)
 
 const items = ref<ItemPublic[]>([])
 const index = ref(0)
@@ -242,7 +244,7 @@ onMounted(() => {
     <!-- The round: one question at a time. -->
     <template v-else-if="current">
       <header class="sa-daily__header">
-        <h1 class="sa-daily__title"><span aria-hidden="true">💧</span> {{ t('daily.title') }}</h1>
+        <h1 class="sa-daily__title">{{ t('daily.title') }}</h1>
         <p v-if="index === 0 && !answered" class="sa-daily__intro">{{ t('daily.intro') }}</p>
         <button
           v-if="index === 0 && !answered && sprintLeft === null && total > 2"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .activity import StudyTime
 from .admin import AdminUser, AppSetting, GenerationUsage
 from .bakalari import BakalariItem, BakalariLink
 from .content import (
@@ -25,6 +26,7 @@ from .quiz import Answer, Quiz, QuizAttempt, QuizQuestion
 from .visual import VisualAsset
 
 __all__ = [
+    "StudyTime",
     "AdminUser",
     "AppSetting",
     "GenerationUsage",

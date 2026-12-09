@@ -52,12 +52,16 @@ export function useConfigFormat() {
     }
   }
 
-  /** A value in words: money, seconds, multipliers, "Set"/"Not set" for API keys. */
+  /** A value in words: money, seconds, multipliers, "Set"/"Not set" for API keys and the mail
+   *  password, a choice's own words where it has them ("STARTTLS (port 587)"). */
   function formatValue(item: Pick<ConfigItem, 'key' | 'kind'>, value: ConfigValue): string {
     if (value === null || value === undefined || value === '') return t(`${P}.empty_value`)
-    if (item.kind === 'status') return value ? t(`${P}.status.set`) : t(`${P}.status.not_set`)
+    if (item.kind === 'status' || item.kind === 'secret') {
+      return value ? t(`${P}.status.set`) : t(`${P}.status.not_set`)
+    }
     if (typeof value === 'boolean') return value ? t(`${P}.yes`) : t(`${P}.no`)
     if (typeof value === 'number') {
+      if (item.key.endsWith('_port')) return String(value) // never "2 525"
       if (item.key.endsWith('_usd')) return usd(value)
       if (item.key.endsWith('_s')) {
         return value >= 120 && value % 60 === 0
@@ -67,7 +71,8 @@ export function useConfigFormat() {
       if (item.key.endsWith('_multiplier')) return t(`${P}.units.times`, { n: num(value) })
       return num(value)
     }
-    return String(value)
+    const choice = `${P}.items.${item.key}.choices.${value}`
+    return item.kind === 'choice' && has(choice) ? t(choice) : String(value)
   }
 
   /** Where the value in effect comes from, in plain words. */

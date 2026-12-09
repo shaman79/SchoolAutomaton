@@ -136,8 +136,6 @@ function percent(p: SessionProgress): number {
   margin: 0 0.5rem 0.15rem;
   font-size: 0.8rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-primary-strong);
 }
 .sa-wait__list {
@@ -193,8 +191,6 @@ function percent(p: SessionProgress): number {
 .sa-wait__badge {
   font-size: 0.72rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   padding: 0 0.4rem;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));

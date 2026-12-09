@@ -8,9 +8,11 @@ hashed (salted) for rate-limiting and audit, never stored raw."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Annotated
 
 import jwt
-from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Query, Request, status
+from pydantic import AfterValidator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +20,17 @@ from ..core.security import decode_admin_token, hash_parent_code, hash_resume_co
 from ..core.throttle import resume_guard
 from ..db.session import get_db
 from ..models import AdminUser, ParentLink, Profile
+from ..services.summary_service import SUMMARY_PERIODS
+
+
+def _summary_period(days: int) -> int:
+    if days not in SUMMARY_PERIODS:
+        raise ValueError(f"days must be one of {SUMMARY_PERIODS}")
+    return days
+
+
+# The overview's period (?days=): a week, a month or a year.
+SummaryDays = Annotated[int, AfterValidator(_summary_period), Query()]
 
 
 @dataclass

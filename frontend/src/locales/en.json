@@ -321,6 +321,7 @@
       "sections": {
         "models": "AI models",
         "spending": "AI spending today",
+        "mail": "Mail",
         "limits": "Limits",
         "keys": "API keys",
         "about": "About this server",
@@ -342,6 +343,34 @@
         "daily_budget_usd": {
           "label": "Daily AI budget",
           "help": "New lessons and quizzes pause for the rest of the day (UTC) once AI spending reaches this amount in US dollars. 0 turns the cap off."
+        },
+        "smtp_host": {
+          "label": "Mail server (SMTP)",
+          "help": "For example smtp.seznam.cz or smtp.gmail.com."
+        },
+        "smtp_port": {
+          "label": "Port",
+          "help": "Usually 587 with STARTTLS, 465 with SSL/TLS."
+        },
+        "smtp_security": {
+          "label": "Security",
+          "help": "How the connection is encrypted. Your provider's mail settings say which one.",
+          "choices": {
+            "starttls": "STARTTLS",
+            "ssl": "SSL/TLS"
+          }
+        },
+        "smtp_username": {
+          "label": "User name",
+          "help": "Usually the whole email address."
+        },
+        "smtp_password": {
+          "label": "Password",
+          "help": "Stored encrypted and never shown again. To change it, type a new one."
+        },
+        "smtp_from": {
+          "label": "Sender address",
+          "help": "The address emails come from. It usually has to belong to the account above."
         },
         "rate_per_min": {
           "label": "Requests per learner per minute"
@@ -416,6 +445,7 @@
       "unlisted": "{value} (in use, not on the list)",
       "save": "Save",
       "undo": "Undo — back to {value} ({source})",
+      "undo_empty": "Undo — back to empty ({source})",
       "confirm_title": "Switch to {value}?",
       "confirm_undo_title": "Switch back to {value}?",
       "confirm_model": "Every new lesson, quiz and answer check uses this model from now on.",
@@ -443,6 +473,25 @@
         "price_unknown": "price unknown",
         "last_call": "last call {time}",
         "in_use_as": "In use: {label}"
+      },
+      "mail": {
+        "intro": "The server the app sends email through. Leave the server empty and no email goes out. Many providers want an app password here instead of the usual one.",
+        "test_title": "Send a test email",
+        "test_help": "Sends a short email with the settings above, to check that they work.",
+        "test_to": "To",
+        "test_send": "Send test email",
+        "test_sent": "Test email sent to {to}. Check the inbox, and the spam folder too.",
+        "errors": {
+          "not_configured": "Fill in the mail server and the sender address first.",
+          "connect": "Could not connect to the mail server. Check its name and the port.",
+          "timeout": "The mail server did not answer in time. Check the port and the security setting (STARTTLS usually 587, SSL/TLS usually 465).",
+          "tls": "The secure connection failed. Check that the security setting matches the port (STARTTLS usually 587, SSL/TLS usually 465).",
+          "auth": "The mail server refused the login. Check the user name and password; many providers want an app password.",
+          "rejected": "The mail server refused the email. Check the sender address; it usually has to belong to the account.",
+          "failed": "Sending failed. The server log has the details.",
+          "invalid_to": "Enter an email address.",
+          "send": "Could not send. Check the connection and try again."
+        }
       },
       "status": {
         "set": "Set",
@@ -627,7 +676,53 @@
       "A mistake is information, not failure: ask what they'd try differently next time."
     ],
     "period_label": "Period",
-    "period_days": "{n} days"
+    "period_days": "{n} days",
+    "period_year": "12 months",
+    "time_title": "Time spent learning",
+    "time_none": "No time recorded yet. It counts only while a lesson, test or review is open and being worked on.",
+    "time_kind": {
+      "lesson": "lessons {time}",
+      "quiz": "tests {time}",
+      "review": "reviews {time}"
+    },
+    "time_average": "{time} on an average learning day",
+    "time_chart_day": "Time spent learning per day",
+    "time_chart_month": "Time spent learning per month",
+    "time": {
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "hours_minutes": "{h} h {m} min",
+      "under_minute": "< 1 min",
+      "none": "no learning"
+    },
+    "activity_title": "What they worked on",
+    "activity_all": "Whole period",
+    "activity_none": "No learning here.",
+    "activity_untimed": "Older entries have no time — it is counted from this version of the app on.",
+    "activity_more": "Show more days",
+    "kind": {
+      "lesson": "Lesson",
+      "quiz": "Test",
+      "review": "Review"
+    },
+    "task_from": {
+      "parent": "task from a parent",
+      "homework": "homework from Bakaláři",
+      "mark": "practice after a mark"
+    },
+    "tasks_title": "Tasks",
+    "tasks_given": "Given in the period",
+    "tasks_done": "Of those, done",
+    "tasks_open": "Open now",
+    "overdue_title": "Past the due day ({n})",
+    "overdue_due": "due {day}",
+    "progress_title": "Progress and badges",
+    "level": "Level {level}",
+    "level_xp": "{xp} XP in total",
+    "xp_gained": "XP earned in the period",
+    "mastered": "Topics mastered",
+    "badge_new": "New",
+    "badges_none": "No badges yet."
   },
   "parent_code": {
     "title": "Follow from your own phone",

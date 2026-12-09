@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * "7 days | 30 days" for the parent overview — a native radio group styled as a segmented control,
+ * "7 days | 30 days | 12 months" for the parent overview — a native radio group styled as a segmented control,
  * so screen readers announce it as a choice and the arrow keys move between the options. Each option
  * is a full ≥44px target; the chosen one is marked by weight + a filled background + its radio
  * state, never by colour alone.
@@ -28,7 +28,7 @@ const name = `sa-period-${Math.random().toString(36).slice(2, 8)}`
         :checked="modelValue === days"
         @change="emit('update:modelValue', days)"
       />
-      <span class="sa-period__text">{{ t('parents.period_days', { n: days }) }}</span>
+      <span class="sa-period__text">{{ days === 365 ? t('parents.period_year') : t('parents.period_days', { n: days }) }}</span>
     </label>
   </fieldset>
 </template>
@@ -59,8 +59,8 @@ const name = `sa-period-${Math.random().toString(36).slice(2, 8)}`
   align-items: center;
   justify-content: center;
   min-height: var(--tap-min);
-  min-width: 5.5rem;
-  padding: 0 1rem;
+  min-width: 4.75rem;
+  padding: 0 0.85rem;
   border-radius: var(--radius-pill);
   font-weight: 600;
   color: var(--color-ink-soft);

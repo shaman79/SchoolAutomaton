@@ -62,6 +62,13 @@ function summary(days = 7): ParentSummary {
       { concept_id: 2, title: 'Sčítání', subject: 'math', answers: 4, correct: 4, status: 'confident' },
     ],
     misconceptions: [],
+    since: '2026-12-03', study_seconds: 0, study_days: 0, bucket: 'day', time: [], activity: [],
+    tasks: { given: 0, done: 0, open: 0, overdue: [] }, xp_gained: 0, topics_mastered: 0,
+    progress: {
+      level: 1, total_xp: 0, xp_to_next: 100, level_progress_pct: 0,
+      streak: { current: 0, longest: 0, freeze_inventory: 2, is_perfect: true, frozen: false },
+      daily_goal: 'regular', daily_progress_xp: 0, daily_goal_xp: 60, badges: [],
+    },
   }
 }
 function task(over: Partial<Assignment> = {}): Assignment {

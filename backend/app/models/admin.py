@@ -24,7 +24,7 @@ class AdminUser(Base):
 
 class AppSetting(Base):
     """Admin changes to runtime settings (``services/runtime_settings.py``): key = the setting.
-    ``is_secret`` is unused — API keys stay in the environment."""
+    ``is_secret``: ``value_json`` holds the value Fernet-encrypted with APP_SECRET (the mail password)."""
 
     __tablename__ = "app_settings"
 

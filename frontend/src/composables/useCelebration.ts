@@ -20,7 +20,7 @@ export interface ConfettiOptions {
   colors?: string[]
 }
 
-const DEFAULT_COLORS = ['#6c4cff', '#ff7ac6', '#18c29c', '#ffb020', '#38b6ff']
+const DEFAULT_COLORS = ['#4f46e5', '#8b5cf6', '#18c29c', '#ffb020', '#38b6ff']
 
 /** Best-effort sound cue. No-op if sound is disabled or audio is unavailable. */
 function playCue(name: 'correct' | 'levelup' | 'badge' | 'streak', enabled: boolean): void {
@@ -101,7 +101,7 @@ export function useCelebration() {
   }
   async function celebrateBadge(origin?: HTMLElement | null) {
     playCue('badge', canSound())
-    await confetti({ origin, count: 80, colors: ['#ffb020', '#ff7ac6', '#6c4cff'] })
+    await confetti({ origin, count: 80, colors: ['#ffb020', '#8b5cf6', '#4f46e5'] })
   }
   function celebrateStreak() {
     playCue('streak', canSound())

@@ -29,6 +29,7 @@ import CorrectAnswer from '@/components/questions/CorrectAnswer.vue'
 import { foreignLanguage, speechLang } from '@/lib/speechLang'
 import QuestionRenderer from '@/components/questions/QuestionRenderer.vue'
 import { useCelebration } from '@/composables/useCelebration'
+import { useStudyTime } from '@/composables/useStudyTime'
 import { api } from '@/lib/api'
 import { answerErrorKey } from '@/lib/errors'
 import { displayTitle } from '@/lib/format'
@@ -39,6 +40,7 @@ import type { AnswerEvent } from '@/types/question'
 import type { AnswerSupport } from '@/types/session'
 
 const props = defineProps<{ sessionId: string }>()
+useStudyTime('quiz', () => props.sessionId)
 const { t } = useI18n()
 const router = useRouter()
 const gen = useGenerationStore()

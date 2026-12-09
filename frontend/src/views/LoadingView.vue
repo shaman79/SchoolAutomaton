@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 
 import SaButton from '@/components/common/SaButton.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
+import SaIcon from '@/components/common/SaIcon.vue'
 import { useGeneration } from '@/composables/useGeneration'
 import { useReducedMotion } from '@/composables/useReducedMotion'
 
@@ -164,7 +165,7 @@ onBeforeUnmount(stopCheers)
 
       <!-- Something to do while waiting. -->
       <div v-if="fact" class="sa-card sa-loading__fact">
-        <p class="sa-loading__fact-title"><span aria-hidden="true">💡</span> {{ t('loading.fact_title') }}</p>
+        <p class="sa-loading__fact-title"><SaIcon name="hint" :size="18" /> {{ t('loading.fact_title') }}</p>
         <p class="sa-loading__fact-text" aria-live="polite">{{ fact }}</p>
         <button type="button" class="sa-loading__fact-next" @click="nextFact">{{ t('loading.fact_next') }}</button>
       </div>

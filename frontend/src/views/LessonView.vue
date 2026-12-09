@@ -28,6 +28,7 @@ import SafeContent from '@/components/content/SafeContent.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import SaButton from '@/components/common/SaButton.vue'
+import SaIcon from '@/components/common/SaIcon.vue'
 import SuggestionsStrip from '@/components/common/SuggestionsStrip.vue'
 import { toast } from '@/components/common/useToasts'
 import { announceBadges } from '@/components/gamification/announceBadges'
@@ -36,6 +37,7 @@ import CorrectAnswer from '@/components/questions/CorrectAnswer.vue'
 import { foreignLanguage, speechLang } from '@/lib/speechLang'
 import QuestionRenderer from '@/components/questions/QuestionRenderer.vue'
 import { useCelebration } from '@/composables/useCelebration'
+import { useStudyTime } from '@/composables/useStudyTime'
 import { api } from '@/lib/api'
 import { answerErrorKey } from '@/lib/errors'
 import { displayTitle, subjectLabel } from '@/lib/format'
@@ -49,6 +51,7 @@ import type { AnswerEvent } from '@/types/question'
 import type { AnswerSupport, LearningSessionSummary, LessonSection } from '@/types/session'
 
 const props = defineProps<{ sessionId: string }>()
+useStudyTime('lesson', () => props.sessionId)
 const { t } = useI18n()
 const gen = useGenerationStore()
 const lessonStore = useLessonStore()
@@ -342,7 +345,7 @@ onUnmounted(() => lessonStore.stopPolls())
 
       <!-- Locked interactive section: explain why, don't reveal content. -->
       <p v-if="isLocked(s)" class="sa-lesson__locked-hint" role="note">
-        <span aria-hidden="true">🔒</span> {{ t('lesson.gated_hint') }}
+        <SaIcon name="lock" :size="18" /> {{ t('lesson.gated_hint') }}
       </p>
 
       <template v-else>
@@ -425,7 +428,7 @@ onUnmounted(() => lessonStore.stopPolls())
     <template v-if="allRevealed">
       <section class="sa-card sa-lesson__review">
         <h2 class="sa-lesson__h2">
-          <span aria-hidden="true">🔁</span> {{ t('lesson.review_title') }}
+          <SaIcon name="refresh" :size="20" /> {{ t('lesson.review_title') }}
         </h2>
         <p class="text-[var(--color-ink-soft)]">{{ t('lesson.review_body') }}</p>
       </section>
@@ -485,8 +488,6 @@ onUnmounted(() => lessonStore.stopPolls())
   margin: 0;
   font-size: 0.8rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   color: var(--color-ink-soft);
 }
 .sa-lesson__title {

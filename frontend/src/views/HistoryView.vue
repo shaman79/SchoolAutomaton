@@ -255,8 +255,6 @@ function open(it: LearningSessionSummary) {
 }
 .sa-hist__badge {
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   padding: 0.05rem 0.4rem;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));

@@ -667,8 +667,6 @@ watch(() => parent.period, loadSummary)
   margin: 0;
   font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--color-primary);
 }
 .sa-pview__name {

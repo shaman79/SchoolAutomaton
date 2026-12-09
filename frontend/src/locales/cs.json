@@ -323,6 +323,7 @@
       "sections": {
         "models": "AI modely",
         "spending": "Útrata za AI dnes",
+        "mail": "E-mail",
         "limits": "Limity",
         "keys": "API klíče",
         "about": "O serveru",
@@ -344,6 +345,34 @@
         "daily_budget_usd": {
           "label": "Denní rozpočet na AI",
           "help": "Jakmile útrata za AI dosáhne této částky v amerických dolarech, nové lekce a kvízy se do konce dne (UTC) pozastaví. 0 limit vypne."
+        },
+        "smtp_host": {
+          "label": "Poštovní server (SMTP)",
+          "help": "Například smtp.seznam.cz nebo smtp.gmail.com."
+        },
+        "smtp_port": {
+          "label": "Port",
+          "help": "Obvykle 587 se STARTTLS, 465 s SSL/TLS."
+        },
+        "smtp_security": {
+          "label": "Zabezpečení",
+          "help": "Jak je spojení šifrované. Najdete to v nastavení pošty u poskytovatele.",
+          "choices": {
+            "starttls": "STARTTLS",
+            "ssl": "SSL/TLS"
+          }
+        },
+        "smtp_username": {
+          "label": "Uživatelské jméno",
+          "help": "Obvykle celá e-mailová adresa."
+        },
+        "smtp_password": {
+          "label": "Heslo",
+          "help": "Uloží se zašifrované a už se nezobrazí. Pro změnu napište nové."
+        },
+        "smtp_from": {
+          "label": "Adresa odesílatele",
+          "help": "Adresa, ze které e-maily přijdou. Obvykle musí patřit k účtu výše."
         },
         "rate_per_min": {
           "label": "Požadavků na žáka za minutu"
@@ -418,6 +447,7 @@
       "unlisted": "{value} (používá se, není v nabídce)",
       "save": "Uložit",
       "undo": "Vrátit zpět na {value} ({source})",
+      "undo_empty": "Vrátit zpět na prázdné ({source})",
       "confirm_title": "Přepnout na {value}?",
       "confirm_undo_title": "Přepnout zpátky na {value}?",
       "confirm_model": "Od teď tenhle model použije každá nová lekce, kvíz i kontrola odpovědí.",
@@ -445,6 +475,25 @@
         "price_unknown": "cena neznámá",
         "last_call": "naposledy {time}",
         "in_use_as": "Používá se jako: {label}"
+      },
+      "mail": {
+        "intro": "Server, přes který aplikace posílá e-maily. Když server nevyplníte, žádné e-maily neodcházejí. Mnoho poskytovatelů tu chce heslo pro aplikace místo běžného hesla.",
+        "test_title": "Poslat zkušební e-mail",
+        "test_help": "Pošle krátký e-mail s nastavením výše, abyste ověřili, že funguje.",
+        "test_to": "Komu",
+        "test_send": "Poslat zkušební e-mail",
+        "test_sent": "Zkušební e-mail odešel na {to}. Podívejte se do schránky, i do spamu.",
+        "errors": {
+          "not_configured": "Nejdřív vyplňte poštovní server a adresu odesílatele.",
+          "connect": "K poštovnímu serveru se nepodařilo připojit. Zkontrolujte jeho adresu a port.",
+          "timeout": "Poštovní server neodpověděl včas. Zkontrolujte port a zabezpečení (STARTTLS obvykle 587, SSL/TLS obvykle 465).",
+          "tls": "Zabezpečené spojení selhalo. Zkontrolujte, že zabezpečení odpovídá portu (STARTTLS obvykle 587, SSL/TLS obvykle 465).",
+          "auth": "Poštovní server odmítl přihlášení. Zkontrolujte uživatelské jméno a heslo; mnoho poskytovatelů chce heslo pro aplikace.",
+          "rejected": "Poštovní server e-mail odmítl. Zkontrolujte adresu odesílatele; obvykle musí patřit k účtu.",
+          "failed": "Odeslání selhalo. Podrobnosti jsou v logu serveru.",
+          "invalid_to": "Zadejte e-mailovou adresu.",
+          "send": "Nepodařilo se odeslat. Zkontrolujte připojení a zkuste to znovu."
+        }
       },
       "status": {
         "set": "Nastaveno",
@@ -629,7 +678,53 @@
       "Chyba je informace, ne selhání: zeptejte se dítěte, co by příště zkusilo jinak."
     ],
     "period_label": "Období",
-    "period_days": "{n} dní"
+    "period_days": "{n} dní",
+    "period_year": "12 měsíců",
+    "time_title": "Čas s učením",
+    "time_none": "Zatím tu není žádný naměřený čas. Počítá se jen tehdy, když má dítě otevřenou lekci, test nebo opakování a pracuje s nimi.",
+    "time_kind": {
+      "lesson": "lekce {time}",
+      "quiz": "testy {time}",
+      "review": "opakování {time}"
+    },
+    "time_average": "v průměru {time} za den s učením",
+    "time_chart_day": "Čas s učením po dnech",
+    "time_chart_month": "Čas s učením po měsících",
+    "time": {
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "hours_minutes": "{h} h {m} min",
+      "under_minute": "< 1 min",
+      "none": "bez učení"
+    },
+    "activity_title": "Na čem dítě pracovalo",
+    "activity_all": "Celé období",
+    "activity_none": "Tady žádné učení není.",
+    "activity_untimed": "U starších záznamů čas chybí — počítá se až od této verze aplikace.",
+    "activity_more": "Zobrazit další dny",
+    "kind": {
+      "lesson": "Lekce",
+      "quiz": "Test",
+      "review": "Opakování"
+    },
+    "task_from": {
+      "parent": "úkol od rodiče",
+      "homework": "domácí úkol z Bakalářů",
+      "mark": "procvičení po známce"
+    },
+    "tasks_title": "Úkoly",
+    "tasks_given": "Zadané v období",
+    "tasks_done": "Z nich splněné",
+    "tasks_open": "Otevřené teď",
+    "overdue_title": "Po termínu ({n})",
+    "overdue_due": "termín {day}",
+    "progress_title": "Pokrok a odznaky",
+    "level": "Úroveň {level}",
+    "level_xp": "{xp} XP celkem",
+    "xp_gained": "Získané XP v období",
+    "mastered": "Zvládnutá témata",
+    "badge_new": "Nový",
+    "badges_none": "Zatím žádný odznak."
   },
   "parent_code": {
     "title": "Sledujte z vlastního telefonu",

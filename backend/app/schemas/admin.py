@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import EmailStr, Field
 
 from .common import AppModel, StrictModel
 
@@ -53,8 +53,8 @@ class AuditRecord(AppModel):
 
 ConfigValue = str | bool | int | float | None
 ConfigSource = Literal["default", "env", "admin", "code"]
-ConfigKind = Literal["choice", "number", "integer", "text", "status"]
-ConfigGroup = Literal["models", "spending", "limits", "keys", "about"]
+ConfigKind = Literal["choice", "number", "integer", "text", "email", "secret", "status"]
+ConfigGroup = Literal["models", "spending", "mail", "limits", "keys", "about"]
 
 
 class ConfigItem(AppModel):
@@ -62,7 +62,8 @@ class ConfigItem(AppModel):
 
     ``source``: ``default`` = the app's own default; ``env`` = the server's environment / .env
     (``env_name``); ``admin`` = changed on this page (``updated_at``/``updated_by``); ``code`` = fixed in
-    this release. API keys (kind ``status``) only ever report whether they are set."""
+    this release. API keys (kind ``status``) and the mail password (kind ``secret``) only ever report
+    whether they are set."""
 
     key: str
     group: ConfigGroup
@@ -102,6 +103,12 @@ class AdminConfigOut(AppModel):
 
 class ConfigUpdateIn(StrictModel):
     value: str | bool | int | float
+
+
+class MailTestIn(StrictModel):
+    """Admin → Settings → Mail: where to send a test email."""
+
+    to: EmailStr
 
 
 class ContentRecord(AppModel):

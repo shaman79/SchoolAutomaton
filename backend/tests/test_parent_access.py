@@ -181,7 +181,7 @@ async def test_guessing_codes_shares_one_budget(client, monkeypatch):
 async def test_the_parent_sees_the_same_overview(client):
     child, _ = await _new_profile(client)
     code = await _parent_code(client, child)
-    for days in (7, 30):
+    for days in (7, 30, 365):
         mine = await client.get(f"{API}/profiles/me/summary?days={days}", headers=child)
         theirs = await client.get(f"{API}/parent/summary?days={days}", headers=_parent(code))
         assert theirs.status_code == 200 and theirs.json() == mine.json()
