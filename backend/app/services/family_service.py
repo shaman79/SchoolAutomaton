@@ -28,6 +28,7 @@ from ..models import (
 )
 from ..schemas.family import AssignmentOut, AssignmentResult, ParentCodeOut
 from ..schemas.intent import StructuredIntent
+from ..schemas.profile import TaskStats
 from . import progress_service
 
 # A parent opening the overview is recorded at most this often (it is shown to the learner as "last
@@ -264,6 +265,40 @@ async def list_assignments(
         )
     views = await _views(db, profile, list((await db.execute(stmt)).scalars()))
     return [v for v in views if v.status != "done"] if open_only else views
+
+
+async def task_stats(db: AsyncSession, profile: Profile, since: datetime, now: datetime) -> TaskStats:
+    """For the overview: the tasks given since ``since`` and how many of them are done; the ones open
+    now (those the learner still sees — the last ``TASK_LIFETIME``) and which are past their due day."""
+    shown_since = now - TASK_LIFETIME
+    rows = list(
+        (
+            await db.execute(
+                select(Assignment)
+                .where(
+                    Assignment.profile_id == profile.id,
+                    Assignment.removed_at.is_(None),
+                    Assignment.created_at >= min(since, shown_since),
+                )
+                .order_by(Assignment.created_at, Assignment.id)
+            )
+        ).scalars()
+    )
+    views = await _views(db, profile, rows)
+    given = [v for row, v in zip(rows, views, strict=True) if _aware(row.created_at) >= since]
+    open_now = [
+        v for row, v in zip(rows, views, strict=True)
+        if _aware(row.created_at) >= shown_since and v.status != "done"
+    ]
+    today = now.date()
+    return TaskStats(
+        given=len(given),
+        done=sum(1 for v in given if v.status == "done"),
+        open=len(open_now),
+        overdue=sorted(
+            (v for v in open_now if v.due_on is not None and v.due_on < today), key=lambda v: v.due_on
+        ),
+    )
 
 
 async def assignment_view(db: AsyncSession, profile: Profile, row: Assignment) -> AssignmentOut:

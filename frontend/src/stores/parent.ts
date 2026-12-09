@@ -25,8 +25,9 @@ export interface FollowedChild {
   revoked?: boolean
 }
 
-export type SummaryDays = 7 | 30
-export const SUMMARY_DAYS: readonly SummaryDays[] = [7, 30]
+/** The overview's period: 7 or 30 days, or 365 = the last 12 months (shown per month). */
+export type SummaryDays = 7 | 30 | 365
+export const SUMMARY_DAYS: readonly SummaryDays[] = [7, 30, 365]
 
 /** A name is a label on this device, not an identity: short and plain. */
 export const MAX_CHILD_NAME = 30

@@ -314,8 +314,43 @@ export interface TopicProgress {
 }
 
 /** GET /profiles/me/summary — the calm parent overview of the last `days` days. */
+export type StudyKind = 'lesson' | 'quiz' | 'review'
+
+/** Time spent in one day (or month, in the year view); `start` is its first day (YYYY-MM-DD). */
+export interface TimeBucket {
+  start: string
+  lesson_seconds: number
+  quiz_seconds: number
+  review_seconds: number
+}
+
+/** One lesson / test / review round on one day — the overview's drill-down. */
+export interface ActivityEntry {
+  day: string
+  kind: StudyKind
+  title: string | null
+  subject: string | null
+  /** null: worked on, but no time was counted (from before time was kept). */
+  seconds: number | null
+  answers: number
+  correct: number
+  /** A test finished that day: correct answers out of the questions. */
+  result: { correct: number; total: number } | null
+  progress: SessionProgress | null
+  task: 'parent' | 'homework' | 'mark' | null
+}
+
+export interface TaskStats {
+  given: number
+  done: number
+  open: number
+  overdue: Assignment[]
+}
+
+/** GET /profiles/me/summary and /parent/summary. Whole UTC days from `since`; 365 = the last 12 months, per month. */
 export interface ParentSummary {
   days: number
+  since: string
   active_days: number
   lessons: number
   quizzes_completed: number
@@ -324,6 +359,16 @@ export interface ParentSummary {
   due_reviews: number
   topics: TopicProgress[]
   misconceptions: string[]
+  study_seconds: number
+  /** Days with time counted (older learning has none). */
+  study_days: number
+  bucket: 'day' | 'month'
+  time: TimeBucket[]
+  activity: ActivityEntry[]
+  tasks: TaskStats
+  xp_gained: number
+  topics_mastered: number
+  progress: GamificationSnapshot
 }
 
 // --------------------------------------------------------------------------- parents

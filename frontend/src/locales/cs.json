@@ -629,7 +629,53 @@
       "Chyba je informace, ne selhání: zeptejte se dítěte, co by příště zkusilo jinak."
     ],
     "period_label": "Období",
-    "period_days": "{n} dní"
+    "period_days": "{n} dní",
+    "period_year": "12 měsíců",
+    "time_title": "Čas s učením",
+    "time_none": "Zatím tu není žádný naměřený čas. Počítá se jen tehdy, když má dítě otevřenou lekci, test nebo opakování a pracuje s nimi.",
+    "time_kind": {
+      "lesson": "lekce {time}",
+      "quiz": "testy {time}",
+      "review": "opakování {time}"
+    },
+    "time_average": "v průměru {time} za den s učením",
+    "time_chart_day": "Čas s učením po dnech",
+    "time_chart_month": "Čas s učením po měsících",
+    "time": {
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "hours_minutes": "{h} h {m} min",
+      "under_minute": "< 1 min",
+      "none": "bez učení"
+    },
+    "activity_title": "Na čem dítě pracovalo",
+    "activity_all": "Celé období",
+    "activity_none": "Tady žádné učení není.",
+    "activity_untimed": "U starších záznamů čas chybí — počítá se až od této verze aplikace.",
+    "activity_more": "Zobrazit další dny",
+    "kind": {
+      "lesson": "Lekce",
+      "quiz": "Test",
+      "review": "Opakování"
+    },
+    "task_from": {
+      "parent": "úkol od rodiče",
+      "homework": "domácí úkol z Bakalářů",
+      "mark": "procvičení po známce"
+    },
+    "tasks_title": "Úkoly",
+    "tasks_given": "Zadané v období",
+    "tasks_done": "Z nich splněné",
+    "tasks_open": "Otevřené teď",
+    "overdue_title": "Po termínu ({n})",
+    "overdue_due": "termín {day}",
+    "progress_title": "Pokrok a odznaky",
+    "level": "Úroveň {level}",
+    "level_xp": "{xp} XP celkem",
+    "xp_gained": "Získané XP v období",
+    "mastered": "Zvládnutá témata",
+    "badge_new": "Nový",
+    "badges_none": "Zatím žádný odznak."
   },
   "parent_code": {
     "title": "Sledujte z vlastního telefonu",

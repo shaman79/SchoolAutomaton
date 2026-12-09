@@ -5,10 +5,22 @@ gave."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ....models import Answer, Assignment, LearningRequest, Lesson, Profile, Quiz, QuizAttempt
+from ....db.base import utcnow
+from ....models import (
+    Answer,
+    Assignment,
+    LearningRequest,
+    Lesson,
+    LessonProgress,
+    Profile,
+    Quiz,
+    QuizAttempt,
+    StudyTime,
+)
 from ....sanitization import ratelimit
 from ....schemas.family import AssignmentOut, ParentCodeOut
 from ....schemas.gamification import GamificationSnapshot, TreeResponse
@@ -21,6 +33,7 @@ from ....schemas.profile import (
     ProfileSettingsPublic,
     ProfileSettingsUpdate,
     ResumeIn,
+    StudyTimeIn,
 )
 from ....services import (
     family_service,
@@ -30,7 +43,7 @@ from ....services import (
     summary_service,
     tree_service,
 )
-from ...deps import client_ip_hash, get_db, get_profile, lookup_profile_by_code
+from ...deps import SummaryDays, client_ip_hash, get_db, get_profile, lookup_profile_by_code
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -214,13 +227,55 @@ async def get_tree(
 
 @router.get("/me/summary", response_model=ParentSummary)
 async def get_summary(
-    days: int = Query(default=7, ge=1, le=31),
+    days: SummaryDays = 7,
     profile: Profile = Depends(get_profile),
     db: AsyncSession = Depends(get_db),
 ):
-    """Parent overview of the last ``days`` days: activity, practised topics judged in words, the
-    wrong ideas met, and how many reviews are due."""
+    """Parent overview of the last ``days`` days (7, 30, or 365 = the last 12 months): time spent and
+    what was worked on, tasks, level, streak and badges, practised topics judged in words, the wrong
+    ideas met, and how many reviews are due."""
     return await summary_service.build_summary(db, profile, days)
+
+
+@router.post("/me/study-time", status_code=status.HTTP_204_NO_CONTENT)
+async def record_study_time(
+    body: StudyTimeIn, profile: Profile = Depends(get_profile), db: AsyncSession = Depends(get_db)
+):
+    """Seconds just spent actively learning, counted on the learner's device while the screen is
+    visible and in use (the parent overview's time). A lesson or test counts only once this learner
+    has opened it."""
+    if body.kind != "review":
+        lr = await db.scalar(select(LearningRequest).where(LearningRequest.request_id == body.request_id))
+        if body.kind == "lesson":
+            opened = lr is not None and lr.lesson_id is not None and await db.scalar(
+                select(LessonProgress.id).where(
+                    LessonProgress.profile_id == profile.id, LessonProgress.lesson_id == lr.lesson_id
+                )
+            )
+        else:
+            opened = lr is not None and lr.quiz_id is not None and await db.scalar(
+                select(QuizAttempt.id)
+                .where(QuizAttempt.profile_id == profile.id, QuizAttempt.quiz_id == lr.quiz_id)
+                .limit(1)
+            )
+        if not opened:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    now = utcnow()
+    insert = sqlite_insert(StudyTime).values(
+        profile_id=profile.id,
+        day=now.date(),
+        kind=body.kind,
+        request_id=body.request_id or "",
+        seconds=body.seconds,
+        updated_at=now,
+    )
+    await db.execute(
+        insert.on_conflict_do_update(
+            index_elements=["profile_id", "day", "kind", "request_id"],
+            # A day has no more seconds than this, whatever a device sends.
+            set_={"seconds": func.min(StudyTime.seconds + insert.excluded.seconds, 86_400), "updated_at": now},
+        )
+    )
 
 
 @router.get("/me/assignments", response_model=list[AssignmentOut])

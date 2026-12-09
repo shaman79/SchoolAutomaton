@@ -627,7 +627,53 @@
       "A mistake is information, not failure: ask what they'd try differently next time."
     ],
     "period_label": "Period",
-    "period_days": "{n} days"
+    "period_days": "{n} days",
+    "period_year": "12 months",
+    "time_title": "Time spent learning",
+    "time_none": "No time recorded yet. It counts only while a lesson, test or review is open and being worked on.",
+    "time_kind": {
+      "lesson": "lessons {time}",
+      "quiz": "tests {time}",
+      "review": "reviews {time}"
+    },
+    "time_average": "{time} on an average learning day",
+    "time_chart_day": "Time spent learning per day",
+    "time_chart_month": "Time spent learning per month",
+    "time": {
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "hours_minutes": "{h} h {m} min",
+      "under_minute": "< 1 min",
+      "none": "no learning"
+    },
+    "activity_title": "What they worked on",
+    "activity_all": "Whole period",
+    "activity_none": "No learning here.",
+    "activity_untimed": "Older entries have no time — it is counted from this version of the app on.",
+    "activity_more": "Show more days",
+    "kind": {
+      "lesson": "Lesson",
+      "quiz": "Test",
+      "review": "Review"
+    },
+    "task_from": {
+      "parent": "task from a parent",
+      "homework": "homework from Bakaláři",
+      "mark": "practice after a mark"
+    },
+    "tasks_title": "Tasks",
+    "tasks_given": "Given in the period",
+    "tasks_done": "Of those, done",
+    "tasks_open": "Open now",
+    "overdue_title": "Past the due day ({n})",
+    "overdue_due": "due {day}",
+    "progress_title": "Progress and badges",
+    "level": "Level {level}",
+    "level_xp": "{xp} XP in total",
+    "xp_gained": "XP earned in the period",
+    "mastered": "Topics mastered",
+    "badge_new": "New",
+    "badges_none": "No badges yet."
   },
   "parent_code": {
     "title": "Follow from your own phone",

@@ -1,21 +1,26 @@
 <script setup lang="ts">
 /**
- * The calm parent overview of the last N days (a ParentSummary), in reading order: the period at a
- * glance (one compact row of numbers), practised topics judged in words ("confident / mostly / worth
- * practising" — never bare percentages or rankings), the mix-ups met, reviews waiting (only when some
- * are), and how to help (folded away — the same four tips every visit). Groups carry an icon +
- * heading, so meaning never rests on colour alone. Mobile-first.
+ * The calm parent overview of the period (a ParentSummary), in reading order: time spent learning
+ * (the total, its split, and a column per day — per month in the year view), the period at a glance
+ * (one compact row of numbers), what was worked on day by day (choosing a column shows only that day
+ * or month), tasks (and which are past their due day), level, streak and badges, practised topics
+ * judged in words ("confident / mostly / worth practising" — never bare percentages or rankings), the
+ * mix-ups met, reviews waiting (only when some are), and how to help (folded away — the same four
+ * tips every visit). Groups carry an icon + heading, so meaning never rests on colour alone.
+ * Mobile-first.
  *
  * `remote` (a parent's own phone): no "start the review" button — it would start it there. With
  * `canAssign` a topic worth practising offers "Practise", which becomes a quiz task.
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SaButton from '@/components/common/SaButton.vue'
 import SaIcon, { type IconName } from '@/components/common/SaIcon.vue'
-import { subjectLabel, topicLabel } from '@/lib/format'
-import type { ParentSummary, TopicProgress } from '@/types/session'
+import { calendarDay, displayTitle, durationLabel, progressLabel, subjectLabel, topicLabel } from '@/lib/format'
+import type { ActivityEntry, Assignment, ParentSummary, StudyKind, TopicProgress } from '@/types/session'
+
+import StudyTimeChart from './StudyTimeChart.vue'
 
 const props = withDefaults(
   defineProps<{ summary: ParentSummary; remote?: boolean; canAssign?: boolean }>(),
@@ -23,7 +28,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ (e: 'assign', topic: TopicProgress): void }>()
 
-const { t, tm } = useI18n()
+const { t, tm, d } = useI18n()
 
 const GROUPS: { status: TopicProgress['status']; icon: IconName }[] = [
   { status: 'confident', icon: 'star' },
@@ -46,7 +51,101 @@ const tips = computed<string[]>(() => {
   return Array.isArray(raw) ? (raw as string[]) : []
 })
 
-const isEmpty = computed(() => props.summary.answers === 0 && props.summary.lessons === 0)
+const isEmpty = computed(
+  () =>
+    props.summary.answers === 0 &&
+    props.summary.lessons === 0 &&
+    props.summary.study_seconds === 0 &&
+    props.summary.activity.length === 0,
+)
+
+// ------------------------------------------------------------------ time spent
+const KINDS: StudyKind[] = ['lesson', 'quiz', 'review']
+const timeSplit = computed(() => {
+  const totals = { lesson: 0, quiz: 0, review: 0 }
+  for (const b of props.summary.time) {
+    totals.lesson += b.lesson_seconds
+    totals.quiz += b.quiz_seconds
+    totals.review += b.review_seconds
+  }
+  const parts = KINDS.filter((k) => totals[k] > 0).map((k) =>
+    t(`parents.time_kind.${k}`, { time: durationLabel(totals[k]) }),
+  )
+  if (props.summary.study_days > 0) {
+    parts.push(t('parents.time_average', { time: durationLabel(props.summary.study_seconds / props.summary.study_days) }))
+  }
+  return parts.join(' · ')
+})
+
+// ------------------------------------------------------------------ what was worked on, day by day
+/** The chosen column (its first day), or null for the whole period. */
+const selected = ref<string | null>(null)
+const DAYS_SHOWN = 5
+const dayLimit = ref(DAYS_SHOWN)
+// A new period (or a refresh that no longer has that column) shows the whole period again.
+watch(
+  () => props.summary,
+  (s) => {
+    if (selected.value && !s.time.some((b) => b.start === selected.value)) selected.value = null
+  },
+)
+watch(selected, () => (dayLimit.value = DAYS_SHOWN))
+
+const inSelection = (e: ActivityEntry) =>
+  !selected.value ||
+  (props.summary.bucket === 'month' ? e.day.slice(0, 7) === selected.value.slice(0, 7) : e.day === selected.value)
+const dayGroups = computed(() => {
+  const groups: { day: string; label: string; seconds: number; entries: ActivityEntry[] }[] = []
+  for (const e of props.summary.activity.filter(inSelection)) {
+    let g = groups[groups.length - 1]
+    if (!g || g.day !== e.day) {
+      g = { day: e.day, label: d(calendarDay(e.day), 'weekday_day'), seconds: 0, entries: [] }
+      groups.push(g)
+    }
+    g.entries.push(e)
+    g.seconds += e.seconds ?? 0
+  }
+  return groups
+})
+const shownDays = computed(() => (selected.value ? dayGroups.value : dayGroups.value.slice(0, dayLimit.value)))
+const activityTitle = computed(() => {
+  if (!selected.value) return t('parents.activity_title')
+  const first = calendarDay(selected.value)
+  return props.summary.bucket === 'month' ? d(first, 'month') : d(first, 'weekday_day')
+})
+const someUntimed = computed(() => shownDays.value.some((g) => g.entries.some((e) => e.seconds === null)))
+
+const KIND_ICON: Record<StudyKind, IconName> = { lesson: 'books', quiz: 'trophy', review: 'refresh' }
+function entryMeta(e: ActivityEntry): string {
+  // A review round's title already says what it is.
+  const parts = e.kind === 'review' ? [] : [t(`parents.kind.${e.kind}`)]
+  if (e.subject) parts.push(subjectLabel(e.subject))
+  if (e.task) parts.push(t(`parents.task_from.${e.task}`))
+  if (e.result) parts.push(t('parent.status.result', { correct: e.result.correct, total: e.result.total }))
+  else if (e.answers > 0) parts.push(t('parents.answers_value', { n: e.answers, correct: e.correct }))
+  else if (e.kind !== 'review') {
+    const where = progressLabel({ mode: e.kind === 'quiz' ? 'test' : 'study', progress: e.progress })
+    if (where) parts.push(where)
+  }
+  return parts.join(' · ')
+}
+
+// ------------------------------------------------------------------ tasks
+const tasks = computed(() => props.summary.tasks)
+function taskState(a: Assignment): string {
+  if (a.status !== 'started') return t(`parent.status.${a.status}`)
+  return t('parent.status.started', { progress: progressLabel(a) ?? '' })
+}
+
+// ------------------------------------------------------------------ level, streak, badges
+const progress = computed(() => props.summary.progress)
+const badgesEarned = computed(() =>
+  progress.value.badges
+    .filter((b) => b.unlocked_at)
+    .sort((x, y) => (y.unlocked_at ?? '').localeCompare(x.unlocked_at ?? '')),
+)
+const since = computed(() => calendarDay(props.summary.since))
+const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt) >= since.value
 </script>
 
 <template>
@@ -54,6 +153,26 @@ const isEmpty = computed(() => props.summary.answers === 0 && props.summary.less
     <p v-if="isEmpty" class="sa-card sa-psum__note">{{ t('parents.empty', { n: summary.days }) }}</p>
 
     <template v-else>
+      <!-- Time spent learning: the total, its split, a column per day (month) -->
+      <section class="sa-card sa-psum__section" aria-labelledby="sa-psum-time">
+        <h3 id="sa-psum-time" class="sa-psum__h3">
+          <SaIcon name="clock" :size="18" />
+          {{ t('parents.time_title') }}
+        </h3>
+        <template v-if="summary.study_seconds > 0">
+          <p class="sa-psum__hero">{{ durationLabel(summary.study_seconds) }}</p>
+          <p class="sa-psum__meta">{{ timeSplit }}</p>
+          <StudyTimeChart
+            class="mt-2"
+            :buckets="summary.time"
+            :bucket="summary.bucket"
+            :selected="selected"
+            @select="selected = $event"
+          />
+        </template>
+        <p v-else class="sa-psum__meta">{{ t('parents.time_none') }}</p>
+      </section>
+
       <!-- The period at a glance: one row of numbers (2 × 2 on a narrow phone) -->
       <dl class="sa-card sa-psum__stats">
         <div class="sa-psum__stat">
@@ -73,6 +192,43 @@ const isEmpty = computed(() => props.summary.answers === 0 && props.summary.less
           <dd>{{ t('parents.answers_value', { n: summary.answers, correct: summary.correct }) }}</dd>
         </div>
       </dl>
+
+      <!-- What was worked on, day by day (only the chosen day / month once a column is chosen) -->
+      <section v-if="summary.activity.length" class="sa-card sa-psum__section" aria-labelledby="sa-psum-activity">
+        <div class="sa-psum__bar">
+          <h3 id="sa-psum-activity" class="sa-psum__h3" aria-live="polite">{{ activityTitle }}</h3>
+          <SaButton v-if="selected" variant="ghost" size="sm" @click="selected = null">
+            {{ t('parents.activity_all') }}
+          </SaButton>
+        </div>
+        <p v-if="!shownDays.length" class="sa-psum__meta">{{ t('parents.activity_none') }}</p>
+        <div v-for="g in shownDays" :key="g.day" class="sa-psum__day">
+          <h4 v-if="summary.bucket === 'month' || !selected" class="sa-psum__h4 sa-psum__day-head">
+            <span>{{ g.label }}</span>
+            <span v-if="g.seconds" class="sa-psum__act-time">{{ durationLabel(g.seconds) }}</span>
+          </h4>
+          <ul class="sa-psum__list">
+            <li v-for="(e, i) in g.entries" :key="i" class="sa-psum__act">
+              <SaIcon :name="KIND_ICON[e.kind]" :size="18" class="sa-psum__act-icon" />
+              <span class="sa-psum__topic-text">
+                <span class="sa-psum__topic">{{ e.title ? displayTitle(e.title) : t('parents.kind.review') }}</span>
+                <span v-if="entryMeta(e)" class="sa-psum__meta">{{ entryMeta(e) }}</span>
+              </span>
+              <span v-if="e.seconds !== null" class="sa-psum__act-time">{{ durationLabel(e.seconds) }}</span>
+            </li>
+          </ul>
+        </div>
+        <p v-if="someUntimed" class="sa-psum__meta">{{ t('parents.activity_untimed') }}</p>
+        <SaButton
+          v-if="!selected && dayGroups.length > dayLimit"
+          variant="ghost"
+          size="sm"
+          class="sa-psum__more"
+          @click="dayLimit += DAYS_SHOWN"
+        >
+          {{ t('parents.activity_more') }}
+        </SaButton>
+      </section>
 
       <!-- Topics judged in words -->
       <section v-if="groups.length" class="sa-card sa-psum__section">
@@ -116,6 +272,80 @@ const isEmpty = computed(() => props.summary.answers === 0 && props.summary.less
         </ul>
       </section>
     </template>
+
+    <!-- Tasks: given in the period, done, open now — and any past their due day -->
+    <section v-if="tasks.given || tasks.open" class="sa-card sa-psum__section" aria-labelledby="sa-psum-tasks">
+      <h3 id="sa-psum-tasks" class="sa-psum__h3">{{ t('parents.tasks_title') }}</h3>
+      <dl class="sa-psum__mini">
+        <div class="sa-psum__stat">
+          <dt>{{ t('parents.tasks_given') }}</dt>
+          <dd>{{ tasks.given }}</dd>
+        </div>
+        <div class="sa-psum__stat">
+          <dt>{{ t('parents.tasks_done') }}</dt>
+          <dd>{{ tasks.done }}</dd>
+        </div>
+        <div class="sa-psum__stat">
+          <dt>{{ t('parents.tasks_open') }}</dt>
+          <dd>{{ tasks.open }}</dd>
+        </div>
+      </dl>
+      <div v-if="tasks.overdue.length" class="sa-psum__group" data-status="overdue">
+        <h4 class="sa-psum__h4">
+          <SaIcon name="clock" :size="18" />
+          {{ t('parents.overdue_title', { n: tasks.overdue.length }) }}
+        </h4>
+        <ul class="sa-psum__list">
+          <li v-for="a in tasks.overdue" :key="a.id" class="sa-psum__act">
+            <span class="sa-psum__topic-text">
+              <span class="sa-psum__topic">{{ displayTitle(a.title) }}</span>
+              <span class="sa-psum__meta">
+                {{ t('parents.overdue_due', { day: d(calendarDay(a.due_on ?? ''), 'day') }) }} · {{ taskState(a) }}
+              </span>
+            </span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Level, streak and badges (as they are now; XP and new badges in the period) -->
+    <section class="sa-card sa-psum__section" aria-labelledby="sa-psum-progress">
+      <h3 id="sa-psum-progress" class="sa-psum__h3">{{ t('parents.progress_title') }}</h3>
+      <dl class="sa-psum__mini sa-psum__mini--4">
+        <div class="sa-psum__stat">
+          <dt>{{ t('parents.level_xp', { xp: progress.total_xp }) }}</dt>
+          <dd>{{ t('parents.level', { level: progress.level }) }}</dd>
+        </div>
+        <div class="sa-psum__stat">
+          <dt>{{ t('parents.xp_gained') }}</dt>
+          <dd>+{{ summary.xp_gained }} XP</dd>
+        </div>
+        <div class="sa-psum__stat">
+          <dt>{{ t('gamification.streak_longest', { n: progress.streak.longest }) }}</dt>
+          <dd>{{ t('gamification.streak_count', { count: progress.streak.current }, progress.streak.current) }}</dd>
+        </div>
+        <div class="sa-psum__stat">
+          <dt>{{ t('parents.mastered') }}</dt>
+          <dd>{{ summary.topics_mastered }}</dd>
+        </div>
+      </dl>
+      <h4 class="sa-psum__h4">
+        <SaIcon name="trophy" :size="18" />
+        {{ t('gamification.badges_progress', { unlocked: badgesEarned.length, total: progress.badges.length }) }}
+      </h4>
+      <ul v-if="badgesEarned.length" class="sa-psum__list">
+        <li v-for="b in badgesEarned" :key="b.code" class="sa-psum__badge">
+          <span class="sa-psum__topic-text">
+            <span class="sa-psum__topic">{{ b.title }}</span>
+            <span class="sa-psum__meta">
+              {{ t('gamification.badge_earned_on', { date: d(new Date(b.unlocked_at ?? ''), 'day') }) }}
+            </span>
+          </span>
+          <span v-if="isNew(b.unlocked_at)" class="sa-chip sa-psum__new">{{ t('parents.badge_new') }}</span>
+        </li>
+      </ul>
+      <p v-else class="sa-psum__meta">{{ t('parents.badges_none') }}</p>
+    </section>
 
     <!-- Reviews: only when some are waiting (otherwise there is nothing to do or say) -->
     <section v-if="summary.due_reviews > 0" class="sa-card sa-psum__section sa-psum__reviews">
@@ -196,6 +426,9 @@ const isEmpty = computed(() => props.summary.answers === 0 && props.summary.less
   line-height: 1.5;
 }
 .sa-psum__h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0;
   font-size: 1.05rem;
   font-weight: 800;
@@ -259,6 +492,69 @@ const isEmpty = computed(() => props.summary.answers === 0 && props.summary.less
 .sa-psum__meta {
   font-size: 0.85rem;
   color: var(--color-ink-soft);
+}
+.sa-psum__hero {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sa-psum__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+/* Numbers inside a card: a row of three (four: 2 × 2 on a narrow phone). */
+.sa-psum__mini {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+.sa-psum__mini--4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container sa-psum (min-width: 34rem) {
+  .sa-psum__mini--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.sa-psum__day + .sa-psum__day {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-line);
+}
+.sa-psum__day-head {
+  justify-content: space-between;
+  margin-top: 0;
+}
+.sa-psum__act,
+.sa-psum__badge {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.sa-psum__act-icon {
+  margin-top: 0.2rem;
+  color: var(--color-ink-soft);
+}
+.sa-psum__act-time {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sa-psum__more {
+  align-self: flex-start;
+}
+.sa-psum__group[data-status='overdue'] {
+  border-left-color: var(--color-coral);
+}
+.sa-psum__new {
+  flex: 0 0 auto;
+  margin-left: auto;
+  background: color-mix(in srgb, var(--color-sun) 25%, var(--color-surface));
 }
 .sa-psum__reviews {
   border: 2px solid color-mix(in srgb, var(--color-sky) 45%, var(--color-line));

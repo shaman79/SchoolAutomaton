@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....core.config import settings
@@ -21,7 +21,14 @@ from ....schemas.intent import ProceedDecision
 from ....schemas.profile import ParentSummary
 from ....services import bakalari_service, family_service, profile_service, summary_service
 from ....services.cost_guard import ensure_ai_budget
-from ...deps import ParentAccess, RequestContext, client_ip_hash, get_db, get_parent_access
+from ...deps import (
+    ParentAccess,
+    RequestContext,
+    SummaryDays,
+    client_ip_hash,
+    get_db,
+    get_parent_access,
+)
 from .requests import request_row, start_generation
 
 router = APIRouter(prefix="/parent", tags=["parent"])
@@ -55,7 +62,7 @@ async def get_child(
 
 @router.get("/summary", response_model=ParentSummary)
 async def get_summary(
-    days: int = Query(default=7, ge=1, le=31),
+    days: SummaryDays = 7,
     access: ParentAccess = Depends(get_parent_access),
     db: AsyncSession = Depends(get_db),
 ):

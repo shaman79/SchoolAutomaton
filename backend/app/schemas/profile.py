@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from .common import AppModel, StrictModel
 from .enums import SCHOOL_YEAR_MAX, SCHOOL_YEAR_MIN, AgeBand, DailyGoal, normalize_school_year
+from .family import AssignmentOut, AssignmentResult
 from .gamification import GamificationSnapshot
 from .progress import SessionProgress
 
@@ -133,10 +135,67 @@ class TopicProgress(AppModel):
     status: str  # confident|mostly|practice
 
 
+StudyKind = Literal["lesson", "quiz", "review"]
+
+# A device sends what it counted at least every minute or so; more at once is not a real increment.
+MAX_STUDY_SECONDS_PER_CALL = 120
+
+
+class StudyTimeIn(StrictModel):
+    """Seconds just spent actively in a lesson or test (its request id) or in a review round."""
+
+    kind: StudyKind
+    request_id: str | None = Field(default=None, min_length=1, max_length=36)
+    seconds: int = Field(ge=1, le=MAX_STUDY_SECONDS_PER_CALL)
+
+    @model_validator(mode="after")
+    def _request_matches_kind(self) -> StudyTimeIn:
+        if (self.kind == "review") != (self.request_id is None):
+            raise ValueError("a lesson or test needs its request_id; a review round has none")
+        return self
+
+
+class TimeBucket(AppModel):
+    """Time spent in one day (or month, in the year view) — ``start`` is its first day."""
+
+    start: date
+    lesson_seconds: int = 0
+    quiz_seconds: int = 0
+    review_seconds: int = 0
+
+
+class ActivityEntry(AppModel):
+    """One lesson / test / review round on one day — the overview's drill-down."""
+
+    day: date
+    kind: StudyKind
+    title: str | None = None  # None for a review round
+    subject: str | None = None
+    seconds: int | None = None  # None: worked on, but no time was counted (before time was kept)
+    answers: int = 0  # a test's answers that day
+    correct: int = 0
+    result: AssignmentResult | None = None  # a test finished that day
+    progress: SessionProgress | None = None  # where the learner is in it now
+    task: Literal["parent", "homework", "mark"] | None = None  # given as a task, and by whom
+
+
+class TaskStats(AppModel):
+    """Tasks (§4 #15) for the overview. ``given``/``done``: given in the period, and how many of
+    those are done; ``open``: not done now; ``overdue``: open and past their due day."""
+
+    given: int = 0
+    done: int = 0
+    open: int = 0
+    overdue: list[AssignmentOut] = Field(default_factory=list)
+
+
 class ParentSummary(AppModel):
-    """A calm, parent-facing overview of the last ``days`` days (GET /profiles/me/summary)."""
+    """A calm, parent-facing overview of the last ``days`` days (GET /profiles/me/summary). The
+    window is whole UTC days from ``since`` to today; ``days`` = 365 is the last 12 calendar months
+    (this one included), shown per month."""
 
     days: int
+    since: date
     active_days: int
     lessons: int
     quizzes_completed: int
@@ -145,3 +204,12 @@ class ParentSummary(AppModel):
     due_reviews: int
     topics: list[TopicProgress] = Field(default_factory=list)
     misconceptions: list[str] = Field(default_factory=list)  # wrong ideas met this week (deduped)
+    study_seconds: int = 0
+    study_days: int = 0  # days with time counted (time was not kept before this overview showed it)
+    bucket: Literal["day", "month"] = "day"
+    time: list[TimeBucket] = Field(default_factory=list)  # every day (month) of the window, oldest first
+    activity: list[ActivityEntry] = Field(default_factory=list)  # newest day first
+    tasks: TaskStats = Field(default_factory=TaskStats)
+    xp_gained: int = 0
+    topics_mastered: int = 0  # all time
+    progress: GamificationSnapshot  # level, streak and badges as they are now

@@ -27,6 +27,7 @@ import CorrectAnswer from '@/components/questions/CorrectAnswer.vue'
 import { speechLang } from '@/lib/speechLang'
 import QuestionRenderer from '@/components/questions/QuestionRenderer.vue'
 import { useCelebration } from '@/composables/useCelebration'
+import { useStudyTime } from '@/composables/useStudyTime'
 import { ApiError, api } from '@/lib/api'
 import { answerErrorKey } from '@/lib/errors'
 import { usePrefsStore } from '@/stores/prefs'
@@ -41,6 +42,7 @@ const { t } = useI18n()
 const prefs = usePrefsStore()
 const session = useSessionStore()
 const { celebrateCorrect, celebrateLevelUp } = useCelebration()
+useStudyTime('review', null)
 
 const items = ref<ItemPublic[]>([])
 const index = ref(0)

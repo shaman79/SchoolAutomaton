@@ -141,3 +141,20 @@ export function topicLabel(raw: string | null | undefined): string {
   const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)
   return displayTitle(slug ? s.replace(/-/g, ' ') : s)
 }
+
+/** Time spent, as a parent reads it: "45 min", "1 h 5 min", "2 h"; under a minute (but some): "< 1 min". */
+export function durationLabel(seconds: number): string {
+  const t = i18n.global.t
+  const minutes = Math.round(seconds / 60)
+  if (seconds > 0 && minutes < 1) return t('parents.time.under_minute')
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h === 0) return t('parents.time.minutes', { m })
+  return m ? t('parents.time.hours_minutes', { h, m }) : t('parents.time.hours', { h })
+}
+
+/** A calendar day sent as YYYY-MM-DD, as a local Date for formatting (that day, whatever the zone). */
+export function calendarDay(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
