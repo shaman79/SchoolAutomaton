@@ -422,6 +422,40 @@ async def test_history_and_continue_report_progress(client):
 
 
 @pytest.mark.asyncio
+async def test_a_learner_can_mark_a_lesson_finished_part_way(client):
+    headers, pid = await _new_profile(client)
+    lesson_id, item_id = await _seed_lesson("finish-part-way", pid, ready=3, total=4)
+    progress = f"{API}/lessons/{lesson_id}/progress"
+    await client.put(progress, headers=headers, json={"revealed_up_to": 1})
+    assert (await client.get(f"{API}/profiles/me/continue", headers=headers)).json()["lesson_id"] == lesson_id
+    rewards = await _reward_state(pid, [item_id])
+
+    r = await client.put(f"{API}/lessons/{lesson_id}/finished", headers=headers)
+    assert r.status_code == 204, r.text
+    # Done: nothing left to continue; it reopens as finished, where they stopped reading.
+    assert (await client.get(f"{API}/profiles/me/continue", headers=headers)).json() is None
+    state = (await client.put(progress, headers=headers, json={"revealed_up_to": 0})).json()
+    assert state["completed"] is True and state["revealed_up_to"] == 1
+    mine = (await client.get(f"{API}/profiles/me/requests", headers=headers)).json()  # "My lessons"
+    assert mine[0]["progress"]["completed"] is True and mine[0]["progress"]["position"] < 4
+    # Saying so earns nothing.
+    assert await _reward_state(pid, [item_id]) == rewards
+    assert (await client.put(f"{API}/lessons/{lesson_id}/finished", headers=headers)).status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_only_a_lesson_the_learner_may_open_can_be_marked_finished(client):
+    headers, pid = await _new_profile(client)
+    other, _ = await _new_profile(client)
+    lesson_id, _ = await _seed_lesson("finish-not-yours", pid)
+    assert (await client.put(f"{API}/lessons/{lesson_id}/finished", headers=other)).status_code == 404
+    assert (await client.put(f"{API}/lessons/{lesson_id}/finished")).status_code == 401
+    assert (await client.put(f"{API}/lessons/999999/finished", headers=headers)).status_code == 404
+    state = await client.put(f"{API}/lessons/{lesson_id}/progress", headers=headers, json={"revealed_up_to": 0})
+    assert state.json()["completed"] is False
+
+
+@pytest.mark.asyncio
 async def test_continue_skips_finished_sessions_even_if_more_recent(client):
     headers, pid = await _new_profile(client)
     unfinished_id, _ = await _seed_lesson("cont-old", pid, ready=4, total=4)

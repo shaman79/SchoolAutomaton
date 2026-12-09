@@ -20,6 +20,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       getRecommendations: vi.fn(),
       submitAnswer: vi.fn(),
       getGamification: vi.fn(),
+      finishLesson: vi.fn(),
     },
   }
 })
@@ -28,6 +29,7 @@ import { i18n } from '@/i18n'
 import { ApiError, NETWORK_ERROR_STATUS, api } from '@/lib/api'
 import { useGenerationStore } from '@/stores/generation'
 import { useLessonStore } from '@/stores/lesson'
+import { useSessionStore } from '@/stores/session'
 import LessonView from '@/views/LessonView.vue'
 
 import { SUPPORT, clearToasts, grade, lesson, makeRouter, stubDom, supportResult, toastTexts } from './fixtures'
@@ -157,6 +159,48 @@ describe('answering', () => {
     q.vm.$emit('answer', answer)
     await flushPromises()
     expect(toastTexts()).toContain(i18n.global.t('test.badge_unlocked', { title: 'Resilient' }))
+  })
+})
+
+describe('finishing early', () => {
+  // Two parts, only the first revealed: there is more to read.
+  function twoParts() {
+    const l = lesson(1, 'A', 'Lesson 1')
+    l.sections.push({ ordinal: 1, kind: 'explanation', title: 'More', body_markdown: 'More text', gated: false, gen_status: 'ready', assets: [], items: [] })
+    mocked.getLesson.mockResolvedValue(l)
+  }
+
+  it('the learner can mark the lesson finished before its last part', async () => {
+    twoParts()
+    useSessionStore().resumeCode = 'ABCD-EFGH'
+    mocked.finishLesson.mockResolvedValue(undefined)
+    const w = mountLesson('A')
+    await flushPromises()
+    const finish = w.find('[data-test="finish"]')
+    expect(finish.text()).toContain(i18n.global.t('lesson.finish_hint'))
+    await finish.find('button').trigger('click')
+    await flushPromises()
+    expect(mocked.finishLesson).toHaveBeenCalledWith(1, 'A')
+    expect(toastTexts()).toEqual([i18n.global.t('lesson.finished_toast')])
+    expect(w.find('[data-test="finish"]').text()).toContain(i18n.global.t('lesson.finished_note'))
+    expect(w.find('[data-test="finish"] button').exists()).toBe(false)
+  })
+
+  it('a lesson already marked finished says so when it reopens', async () => {
+    twoParts()
+    useSessionStore().resumeCode = 'ABCD-EFGH'
+    mocked.syncLessonProgress.mockResolvedValue({ lesson_id: 1, revealed_up_to: 0, completed: true, answers: [] })
+    const w = mountLesson('A')
+    await flushPromises()
+    expect(w.find('[data-test="finish"]').text()).toContain(i18n.global.t('lesson.finished_note'))
+  })
+
+  it('without a learner profile there is nothing to mark', async () => {
+    twoParts()
+    useSessionStore().resumeCode = null
+    const w = mountLesson('A')
+    await flushPromises()
+    expect(w.find('[data-test="finish"]').exists()).toBe(false)
   })
 })
 

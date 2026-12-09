@@ -50,6 +50,9 @@ class AssignmentOut(AppModel):
     subject: str | None = None
     created_at: datetime | None = None
     status: AssignmentStatus
+    # A study task's lesson once it is prepared: the learner can mark it finished (PUT
+    # /lessons/{id}/finished). A test has none — it is done by finishing it.
+    lesson_id: int | None = None
     progress: SessionProgress | None = None  # the learner's position once opened
     result: AssignmentResult | None = None  # test, once finished
     # Prepared from the school's Bakaláři ("homework" / "mark"); None = the parent gave it.

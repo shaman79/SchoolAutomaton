@@ -251,7 +251,11 @@
     "more_to_come": "Ready for the next part?",
     "preparing_next": "Preparing the next part…",
     "next_error": "Couldn't prepare the next part. Please try again.",
-    "resumed": "Welcome back! You're on part {current} of {total}."
+    "resumed": "Welcome back! You're on part {current} of {total}.",
+    "finish_hint": "Done with this lesson already? You can mark it finished and stop here.",
+    "finish": "Mark as finished",
+    "finished_note": "Marked as finished. You can still read on if you like.",
+    "finished_toast": "Lesson marked as finished."
   },
   "admin": {
     "title": "Admin console",
@@ -930,12 +934,18 @@
       "thu": "due Thursday",
       "fri": "due Friday",
       "sat": "due Saturday"
-    }
+    },
+    "finish": "Mark as finished: {title}",
+    "finish_confirm": "Mark “{title}” as finished?",
+    "finish_yes": "Yes, it's finished",
+    "finish_no": "Not yet",
+    "finished_toast": "“{title}” is marked as finished."
   },
   "progress": {
     "part": "Part {current} of {total}",
     "question": "Question {current} of {total}",
-    "completed": "Completed"
+    "completed": "Completed",
+    "marked_finished": "Marked finished at part {current} of {total}"
   },
   "errors": {
     "offline": "You're offline. Check your internet connection, then try again.",

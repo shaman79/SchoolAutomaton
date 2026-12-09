@@ -134,10 +134,25 @@ async def save_attempt_position(
 
 
 # --------------------------------------------------------------------------- lessons
-async def _lesson_row(db: AsyncSession, profile_id: int, lesson_id: int) -> LessonProgress | None:
+async def _own_lesson_row(
+    db: AsyncSession, profile: Profile, lesson: Lesson, now: datetime
+) -> LessonProgress:
+    """The learner's progress row for this lesson, created the first time. INSERT OR IGNORE then read
+    back: two tabs opening the same lesson must not race into the (profile, lesson) unique constraint."""
+    await db.execute(
+        sqlite_insert(LessonProgress)
+        .values(
+            profile_id=profile.id,
+            lesson_id=lesson.id,
+            revealed_up_to=0,
+            created_at=now,
+            last_active_at=now,
+        )
+        .on_conflict_do_nothing(index_elements=["profile_id", "lesson_id"])
+    )
     return await db.scalar(
         select(LessonProgress).where(
-            LessonProgress.profile_id == profile_id, LessonProgress.lesson_id == lesson_id
+            LessonProgress.profile_id == profile.id, LessonProgress.lesson_id == lesson.id
         )
     )
 
@@ -210,26 +225,14 @@ async def save_lesson_progress(
     Moving the boundary forward means the learner finished a lesson part: that counts toward the
     daily streak (the result then carries ``streak``)."""
     now = now or datetime.now(UTC)
-    # INSERT OR IGNORE then read back: two tabs opening the same lesson must not race into the
-    # (profile, lesson) unique constraint.
-    await db.execute(
-        sqlite_insert(LessonProgress)
-        .values(
-            profile_id=profile.id,
-            lesson_id=lesson.id,
-            revealed_up_to=0,
-            created_at=now,
-            last_active_at=now,
-        )
-        .on_conflict_do_nothing(index_elements=["profile_id", "lesson_id"])
-    )
-    row = await _lesson_row(db, profile.id, lesson.id)
+    row = await _own_lesson_row(db, profile, lesson, now)
     before = row.revealed_up_to or 0
     state = await _lesson_state(db, profile, lesson, max(before, revealed_up_to))
     row.revealed_up_to = state.revealed_up_to
     row.last_active_at = now
     if state.completed and row.completed_at is None:
         row.completed_at = now
+    state.completed = row.completed_at is not None  # also when the learner marked it finished
     await db.flush()
     # Only a move the learner asked for: opening a lesson reports 0, and a boundary healed forward
     # from an earlier answer is no new part finished.
@@ -241,6 +244,21 @@ async def save_lesson_progress(
             db, profile, {"type": "lesson_part", "lesson_id": lesson.id, "now": now}
         )
     return state
+
+
+async def finish_lesson(
+    db: AsyncSession, profile: Profile, lesson: Lesson, now: datetime | None = None
+) -> None:
+    """The learner marks the lesson finished however far they read (they know it already, or did it
+    on paper). From then on it counts as done: off "Continue", a task with it is done. Their reading
+    position stays, so a parent sees how far they really read — and it earns nothing (no streak day,
+    no badge). Only lessons: a test is done by finishing it."""
+    now = now or datetime.now(UTC)
+    row = await _own_lesson_row(db, profile, lesson, now)
+    if row.completed_at is None:
+        row.completed_at = now
+        row.last_active_at = now  # "done today" on the parent's list
+    await db.flush()
 
 
 # --------------------------------------------------------------------------- overview

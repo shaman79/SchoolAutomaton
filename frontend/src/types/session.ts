@@ -398,6 +398,9 @@ export interface Assignment {
   subject: string | null
   created_at: string | null
   status: AssignmentStatus
+  /** A study task's lesson once prepared: the learner can mark it finished. A test has none — it is
+   *  done by doing it. */
+  lesson_id?: number | null
   progress: SessionProgress | null
   /** A finished test: correct answers out of the questions. */
   result: { correct: number; total: number } | null

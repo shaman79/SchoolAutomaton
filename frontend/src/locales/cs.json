@@ -253,7 +253,11 @@
     "more_to_come": "Jdeme na další část?",
     "preparing_next": "Připravuji další část…",
     "next_error": "Další část se nepodařilo připravit. Zkus to prosím znovu.",
-    "resumed": "Vítej zpět! Jsi u části {current} z {total}."
+    "resumed": "Vítej zpět! Jsi u části {current} z {total}.",
+    "finish_hint": "Lekci už máš hotovou? Můžeš ji označit jako hotovou a skončit tady.",
+    "finish": "Označit jako hotové",
+    "finished_note": "Označeno jako hotové. Klidně můžeš číst dál.",
+    "finished_toast": "Lekce je označená jako hotová."
   },
   "admin": {
     "title": "Administrátorská konzole",
@@ -932,12 +936,18 @@
       "thu": "na čtvrtek",
       "fri": "na pátek",
       "sat": "na sobotu"
-    }
+    },
+    "finish": "Označit jako hotové: {title}",
+    "finish_confirm": "Označit „{title}“ jako hotové?",
+    "finish_yes": "Ano, mám hotovo",
+    "finish_no": "Ještě ne",
+    "finished_toast": "„{title}“ je označené jako hotové."
   },
   "progress": {
     "part": "Část {current} z {total}",
     "question": "Otázka {current} z {total}",
-    "completed": "Dokončeno"
+    "completed": "Dokončeno",
+    "marked_finished": "Označeno jako hotové u části {current} z {total}"
   },
   "errors": {
     "offline": "Jsi offline. Zkontroluj připojení k internetu a pak to zkus znovu.",
