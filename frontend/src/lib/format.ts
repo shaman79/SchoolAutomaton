@@ -57,7 +57,12 @@ export function progressLabel(
 ): string | null {
   const p = session.progress
   if (!p) return null
-  if (p.completed) return i18n.global.t('progress.completed')
+  if (p.completed) {
+    // A lesson the learner marked finished before its last part: say so, and where they were.
+    return session.mode !== 'test' && p.position < p.total
+      ? i18n.global.t('progress.marked_finished', { current: p.position, total: p.total })
+      : i18n.global.t('progress.completed')
+  }
   return i18n.global.t(session.mode === 'test' ? 'progress.question' : 'progress.part', {
     current: p.position,
     total: p.total,

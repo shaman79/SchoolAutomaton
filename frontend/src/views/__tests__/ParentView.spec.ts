@@ -232,6 +232,18 @@ it('finished tasks fold away, and one can be given again', async () => {
   expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('Zlomky')
 })
 
+it('a lesson the child marked finished part-way says how far they read', async () => {
+  follow()
+  mocked.parentAssignments.mockResolvedValue([
+    task({ id: 3, title: 'Vyjmenovaná slova', mode: 'study', status: 'done',
+      progress: { position: 2, total: 5, completed: true, last_active_at: null } }),
+  ])
+  const { w } = await mountAt()
+  expect(w.find('details.sa-alist__done').text()).toContain(
+    t('progress.marked_finished', { current: 2, total: 5 }),
+  )
+})
+
 it('a clarifying question offers suggestions that refine the text', async () => {
   follow()
   mocked.parentAssign.mockResolvedValueOnce({

@@ -236,6 +236,7 @@ async def _views(
                 subject=(lesson.subject if lesson else (quiz.subject if quiz else None)) or a.subject,
                 created_at=_aware(a.created_at),
                 status=_status(lr, progress, done),
+                lesson_id=lr.lesson_id if lr is not None else None,
                 progress=progress,
                 result=result,
                 origin=a.origin if a.origin in ("homework", "mark") else None,

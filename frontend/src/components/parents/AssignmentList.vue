@@ -52,12 +52,14 @@ function statusText(a: Assignment): string {
       return when ? `${t('parent.status.ready')} · ${t('parent.given_on', { when })}` : t('parent.status.ready')
     }
     case 'done': {
-      // "Done today · 4 of 5 correct"
+      // "Done today · 4 of 5 correct", "Done today · Marked finished at part 2 of 5"
       const when = dayLabel(a.progress?.last_active_at)
       const base = when ? t('parent.status.done_when', { when }) : t('parent.status.done')
-      return a.result
-        ? `${base} · ${t('parent.status.result', { correct: a.result.correct, total: a.result.total })}`
-        : base
+      if (a.result) {
+        return `${base} · ${t('parent.status.result', { correct: a.result.correct, total: a.result.total })}`
+      }
+      const p = a.progress
+      return a.mode === 'study' && p && p.position < p.total ? `${base} · ${progressLabel(a)}` : base
     }
     default:
       return t(`parent.status.${a.status}`)

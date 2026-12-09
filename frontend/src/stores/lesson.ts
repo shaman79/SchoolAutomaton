@@ -51,6 +51,8 @@ export const useLessonStore = defineStore('lesson', () => {
   const submittedByItem = ref<Record<number, SubmittedValue>>({})
   // True when load() restored earlier progress in this lesson (the view greets + repositions).
   const resumed = ref(false)
+  /** The learner is done with this lesson: every part revealed, or they marked it finished. */
+  const finished = ref(false)
 
   // Dedupe concurrent fetches of the same section (a silent prefetch vs a manual reveal).
   const inflight = new Map<number, Promise<LessonSection>>()
@@ -195,6 +197,15 @@ export const useLessonStore = defineStore('lesson', () => {
     }
     revealedUpTo.value = upTo
     resumed.value = upTo > 0 || progress.answers.length > 0
+    finished.value = progress.completed
+  }
+
+  /** The learner is done with this lesson before its last part (knows it, did it on paper). */
+  async function markFinished(): Promise<void> {
+    const lessonId = lesson.value?.id
+    if (lessonId == null) return
+    await api.finishLesson(lessonId, learningSession.value)
+    if (lesson.value?.id === lessonId) finished.value = true
   }
 
   /** Tell the server how far the learner has revealed, so they can resume here. Best-effort: the
@@ -292,6 +303,7 @@ export const useLessonStore = defineStore('lesson', () => {
     feedbackByItem.value = {}
     submittedByItem.value = {}
     resumed.value = false
+    finished.value = false
     learningSession.value = null
     loadEpoch += 1 // supersede any in-flight load/prefetch (same 12-section skeleton across lessons)
     inflight.clear()
@@ -308,7 +320,9 @@ export const useLessonStore = defineStore('lesson', () => {
     feedbackByItem,
     submittedByItem,
     resumed,
+    finished,
     load,
+    markFinished,
     recordAnswer,
     revealNext,
     prefetchNext,

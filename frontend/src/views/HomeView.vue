@@ -211,7 +211,7 @@ function applyRedirect(suggestion: string) {
       </RouterLink>
 
       <!-- Tasks from a parent: one list, one tap each (renders nothing without any). -->
-      <WaitingCard :tasks="tasks" />
+      <WaitingCard :tasks="tasks" @finished="(id) => (tasks = tasks.filter((a) => a.id !== id))" />
     </template>
 
     <!-- Hero: the question, right above its input -->

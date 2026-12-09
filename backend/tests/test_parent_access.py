@@ -324,6 +324,35 @@ async def test_a_lesson_task_is_done_when_read_to_the_end(client, sanitizer, gen
 
 
 @pytest.mark.asyncio
+async def test_the_child_can_mark_a_lesson_task_finished_but_not_a_test(client, sanitizer, generations):
+    child, _ = await _new_profile(client)
+    code = await _parent_code(client, child)
+    lesson_rid = (await _give(client, code, mode="study")).json()["decision"]["request_id"]
+    lesson_id = await _attach_lesson(lesson_rid, sections=3)
+    test_rid = (await _give(client, code, prompt="násobilka 8")).json()["decision"]["request_id"]
+    await _attach_quiz(test_rid)
+    home = {t["request_id"]: t for t in (await client.get(f"{API}/profiles/me/assignments", headers=child)).json()}
+    assert home[lesson_rid]["lesson_id"] == lesson_id
+    assert home[test_rid]["lesson_id"] is None  # a test is done by doing it
+
+    # Never opened here: the child did it on paper.
+    assert (await client.put(f"{API}/lessons/{lesson_id}/finished", headers=child)).status_code == 204
+    home = (await client.get(f"{API}/profiles/me/assignments", headers=child)).json()
+    assert [t["request_id"] for t in home] == [test_rid]
+    # The parent sees it done, and how far it was really read.
+    rows = {t["request_id"]: t for t in (await client.get(f"{API}/parent/assignments", headers=_parent(code))).json()}
+    assert rows[lesson_rid]["status"] == "done"
+    assert rows[lesson_rid]["progress"]["completed"] is True
+    assert rows[lesson_rid]["progress"]["position"] < rows[lesson_rid]["progress"]["total"] == 3
+
+    # Only the parent takes the test off the list.
+    remove = f"{API}/parent/assignments/{rows[test_rid]['id']}"
+    assert (await client.delete(remove, headers=child)).status_code == 401
+    assert (await client.delete(remove, headers=_parent(code))).status_code == 204
+    assert (await client.get(f"{API}/profiles/me/assignments", headers=child)).json() == []
+
+
+@pytest.mark.asyncio
 async def test_a_failed_task_can_be_tried_again(client, sanitizer, monkeypatch):
     calls: list[str] = []
 

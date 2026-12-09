@@ -39,7 +39,7 @@ import QuestionRenderer from '@/components/questions/QuestionRenderer.vue'
 import { useCelebration } from '@/composables/useCelebration'
 import { useStudyTime } from '@/composables/useStudyTime'
 import { api } from '@/lib/api'
-import { answerErrorKey } from '@/lib/errors'
+import { answerErrorKey, friendlyErrorKey } from '@/lib/errors'
 import { displayTitle, subjectLabel } from '@/lib/format'
 import { levelLabel } from '@/lib/grades'
 import { loadReadingAnchor, saveReadingAnchor } from '@/lib/readingAnchor'
@@ -103,6 +103,22 @@ const nextOrdinal = computed<number | null>(() => {
 })
 const hasNext = computed(() => nextOrdinal.value !== null)
 const allRevealed = computed(() => !hasNext.value && visibleSections.value.length > 0)
+
+// Done before the last part (knows it already, did it on paper): the learner may say so. Only a
+// lesson — a test is done by doing it.
+const finishing = ref(false)
+async function finish() {
+  if (finishing.value) return
+  finishing.value = true
+  try {
+    await lessonStore.markFinished()
+    toast.success(t('lesson.finished_toast'))
+  } catch (e) {
+    toast.error(t(friendlyErrorKey(e)))
+  } finally {
+    finishing.value = false
+  }
+}
 
 async function revealNext() {
   await lessonStore.revealNext()
@@ -424,6 +440,18 @@ onUnmounted(() => lessonStore.stopPolls())
       </template>
     </section>
 
+    <section v-if="hasNext && session.resumeCode" class="sa-lesson__finish" data-test="finish">
+      <p v-if="lessonStore.finished" class="sa-lesson__finish-done" role="status">
+        <SaIcon name="check" :size="18" /> {{ t('lesson.finished_note') }}
+      </p>
+      <template v-else>
+        <p class="sa-lesson__finish-hint">{{ t('lesson.finish_hint') }}</p>
+        <SaButton variant="ghost" icon="check" :loading="finishing" @click="finish">
+          {{ t('lesson.finish') }}
+        </SaButton>
+      </template>
+    </section>
+
     <!-- Spaced-review preview + closing appear once the whole lesson has been revealed. -->
     <template v-if="allRevealed">
       <section class="sa-card sa-lesson__review">
@@ -499,6 +527,26 @@ onUnmounted(() => lessonStore.stopPolls())
   font-size: 1.15rem;
   font-weight: 700;
   margin: 0 0 0.6rem;
+}
+.sa-lesson__finish {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+.sa-lesson__finish-hint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+}
+.sa-lesson__finish-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-ink-soft);
 }
 .sa-lesson__section,
 .sa-lesson__review {

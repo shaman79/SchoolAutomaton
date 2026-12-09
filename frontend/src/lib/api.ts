@@ -209,6 +209,9 @@ export const api = {
       body: { revealed_up_to: revealedUpTo },
       session,
     }),
+  /** The learner marks a lesson finished, however far they read. A test has no such call. */
+  finishLesson: (lessonId: number, session?: string | null) =>
+    request<void>(`/lessons/${lessonId}/finished`, { method: 'PUT', session }),
   getQuiz: (id: number, session?: string | null) => request<Quiz>(`/quizzes/${id}`, { session }),
 
   /** Starts an attempt — or resumes the learner's open one, replaying their position + answers. */

@@ -67,6 +67,20 @@ async def save_progress(
     return await progress_service.save_lesson_progress(db, profile, lesson, body.revealed_up_to)
 
 
+@router.put("/{lesson_id}/finished", status_code=status.HTTP_204_NO_CONTENT)
+async def finish_lesson(
+    lesson_id: int,
+    profile: Profile = Depends(get_profile),
+    key: str | None = Depends(get_session_key),
+    db: AsyncSession = Depends(get_db),
+):
+    """The learner marks the lesson finished, however far they read (services.progress_service).
+    There is no such call for a test: a test task is done when the test is, or a parent takes it
+    back."""
+    lesson = await _openable_lesson(db, lesson_id, profile, key)
+    await progress_service.finish_lesson(db, profile, lesson)
+
+
 @router.get("/{lesson_id}/sections/{ordinal}", response_model=LessonSectionPublic)
 async def get_section(
     lesson_id: int,
