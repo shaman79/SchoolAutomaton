@@ -59,6 +59,24 @@ The script prints the exact mapping. Route `schoolautomaton.avercode.com` → `h
 No extra Cloudflare settings needed — the SPA and `/api` (incl. the SSE generation stream) share one
 origin via nginx.
 
+### Moving to a new domain
+
+A browser keeps saved data per domain, so the app moves each device's data itself:
+
+1. Add the new domain to the same Cloudflare account and give the tunnel a second public hostname
+   for it → the same `localhost:<PORT>`. **Keep the old hostname.**
+2. In `.env`: `SA_PUBLIC_URL=https://new.example`, and add the new address to `SA_CORS_ORIGINS`
+   (keep the old one). Apply with `docker compose up -d backend`.
+
+Opened on any other domain, the app now goes to the same page on `SA_PUBLIC_URL` and takes the
+device's saved data along: the learner's resume code, the children a parent follows (with the names
+given to them) and the settings. Data the device already keeps on the new domain is never replaced.
+Admins log in again.
+
+Keep the old hostname while devices may still open it. Later it can become a Cloudflare redirect
+rule; a device that never opened the old domain until then continues with its resume code or parent
+codes.
+
 ## 3. Verify
 
 Open `https://schoolautomaton.avercode.com` and sign in at `…/admin/login`. Locally:

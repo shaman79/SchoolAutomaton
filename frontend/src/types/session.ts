@@ -460,3 +460,8 @@ export interface AssignOutcome {
   decision: Decision
   assignment: Assignment | null
 }
+
+/** GET /site — where the app lives (SA_PUBLIC_URL); null = wherever it is opened. */
+export interface SiteInfo {
+  public_url: string | null
+}

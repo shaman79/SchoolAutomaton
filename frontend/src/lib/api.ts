@@ -29,6 +29,7 @@ import type {
   Quiz,
   QuizReview,
   RequestStatus,
+  SiteInfo,
   StudyKind,
 } from '@/types/session'
 
@@ -107,8 +108,11 @@ async function request<T>(path: string, opts: RequestOpts = {}): Promise<T> {
   return (await res.json()) as T
 }
 
-// --------------------------------------------------------------------------- profiles
 export const api = {
+  /** Where the app lives (`public_url`); null = wherever it is opened. */
+  getSite: () => request<SiteInfo>('/site'),
+
+  // ------------------------------------------------------------------------- profiles
   createProfile: (body: {
     locale?: string
     education_locale?: string | null

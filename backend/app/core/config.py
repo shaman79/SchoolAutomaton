@@ -13,8 +13,9 @@ import hashlib
 from functools import cached_property
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, computed_field, model_validator
+from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_SECRET = "dev-insecure-secret-change-me"
@@ -74,6 +75,12 @@ class Settings(BaseSettings):
     cors_origins_raw: str = Field(
         default="http://localhost:5173,http://localhost:8080", alias="SA_CORS_ORIGINS"
     )
+
+    # ---- Public URL ----
+    # Where the app lives, e.g. https://example.com. Set it when the app moves to a new domain and
+    # the old one still reaches this server: opened on any other domain, the app sends the browser
+    # here and takes the device's saved data along (frontend lib/domainMove.ts). Empty = no move.
+    public_url: str = Field(default="", alias="SA_PUBLIC_URL")
 
     # ---- Safety / audit ----
     raw_capture_on_flag: bool = Field(default=False, alias="SA_RAW_CAPTURE_ON_FLAG")
@@ -147,6 +154,23 @@ class Settings(BaseSettings):
         """A urlsafe-base64 32-byte Fernet key derived from APP_SECRET."""
         digest = hashlib.sha256(f"fernet::{self.app_secret}".encode()).digest()
         return base64.urlsafe_b64encode(digest)
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_url_is_an_origin(cls, value: str) -> str:
+        """Only `scheme://host[:port]`: a path or query would be dropped by the move without a word."""
+        if not value:
+            return value
+        parts = urlsplit(value)
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.netloc
+            or parts.path not in ("", "/")
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("SA_PUBLIC_URL must look like https://example.com (no path)")
+        return f"{parts.scheme}://{parts.netloc}"
 
     @model_validator(mode="after")
     def _guard_production_secrets(self) -> Settings:
