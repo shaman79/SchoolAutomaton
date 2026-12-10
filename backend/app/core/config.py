@@ -123,6 +123,9 @@ class Settings(BaseSettings):
     smtp_username: str = Field(default="", alias="SA_SMTP_USERNAME")
     smtp_password: str = Field(default="", alias="SA_SMTP_PASSWORD")
     smtp_from: str = Field(default="", alias="SA_SMTP_FROM")
+    # Who gets the operator's alerts (services/alert_service.py): a request sent to the support
+    # screen, the day's AI budget used up, lessons failing. Editable in admin → Settings → Mail.
+    alert_email: str = Field(default="edumaton@edumaton.com", alias="SA_ALERT_EMAIL")
 
     # ---- Cost guardrails ----
     video_enabled: bool = Field(default=False, alias="SA_VIDEO_ENABLED")

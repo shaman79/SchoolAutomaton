@@ -24,7 +24,8 @@ from ....llm.orchestrator import run_generation
 from ....models import LearningRequest, Profile
 from ....sanitization import sanitize_request
 from ....sanitization.ratelimit import rate_limit_dependency
-from ....schemas.intent import CreateRequestIn, Decision, ProceedDecision
+from ....schemas.intent import CreateRequestIn, CrisisDecision, Decision, ProceedDecision
+from ....services import alert_service
 from ....services.cost_guard import ensure_ai_budget
 from ...deps import RequestContext, get_optional_profile, get_request_context
 
@@ -60,6 +61,8 @@ async def create_request(
         client_locale=body.locale,
         client_school_year=body.school_year,
     )
+    if isinstance(decision, CrisisDecision):
+        alert_service.crisis()
 
     db.add(request_row(request_id, profile.id if profile else None, decision))
     await db.flush()
@@ -131,6 +134,8 @@ async def _safe_generate(request_id: str) -> None:
         except Exception as exc:  # noqa: BLE001 — degrade gracefully, surface to the loading screen
             logger.exception("Generation failed for request %s", request_id)
             code = _failure_code(exc)
+            if code in ("unavailable", "failed"):  # busy passes by itself; budget has its own alert
+                alert_service.generation_failed(code)
             try:
                 # Bounded: on a struggling server the loading screen must still hear it's over.
                 await asyncio.wait_for(_mark_failed(request_id, code, exc), timeout=10)

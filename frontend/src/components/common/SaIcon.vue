@@ -29,6 +29,7 @@ export type IconName =
   | 'mic'
   | 'cap'
   | 'question'
+  | 'mail'
 
 const props = withDefaults(
   defineProps<{
@@ -60,6 +61,7 @@ const ICONS: Record<IconName, { stroke?: string; fill?: string }> = {
       'M12 3.5 14.6 9l6 .6-4.5 4 1.3 5.9L12 16.6 6.6 19.5l1.3-5.9-4.5-4 6-.6L12 3.5Z',
   },
   check: { stroke: 'M5 12.5 10 17.5 19 7' },
+  mail: { stroke: 'M4.5 6h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm-.5 1.5 8 6 8-6' },
   x: { stroke: 'M6 6l12 12M18 6 6 18' },
   hint: {
     stroke:

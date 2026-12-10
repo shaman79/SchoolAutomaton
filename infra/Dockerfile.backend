@@ -11,9 +11,10 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# System deps for lxml (libxml2/libxslt) and build tooling.
+# System deps for lxml (libxml2/libxslt) and build tooling; tzdata for parents' time zones (emails at
+# 18:00 their time, services/parent_mail_service.py).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc libxml2-dev libxslt1-dev curl \
+    && apt-get install -y --no-install-recommends gcc libxml2-dev libxslt1-dev curl tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 # Exact pins (see the header of requirements.txt for how to upgrade).

@@ -525,16 +525,22 @@ async def test_mail_shows_text_as_text_never_as_markup(client, monkeypatch):
     _fake_smtp(monkeypatch, [], sent=sent)
     await mail_service.send_mail(
         "parent@example.cz",
-        "Úkol <hotový>",
-        heading="Zlomky <b>a</b> & desetinná čísla",
-        paragraphs=['<img src=x onerror="alert(1)">'],
-        footer="</td></table><script>alert(1)</script>",
+        mail_service.Mail(
+            subject="Úkol <hotový>",
+            heading="Zlomky <b>a</b> & desetinná čísla",
+            paragraphs=['<img src=x onerror="alert(1)">'],
+            tables=[mail_service.MailTable("<i>Hotovo</i>", [("<u>Zlomky</u>", "8 / 10 <s>správně</s>")])],
+            button=("<em>Otevřít</em>", 'https://edumaton.example/parent?a="><script>'),
+            footer="</td></table><script>alert(1)</script>",
+        ),
     )
     page = lxml.html.document_fromstring(sent[0].get_body(("html",)).get_content())
     assert page.find(".//h1").text_content() == "Zlomky <b>a</b> & desetinná čísla"
     assert page.find(".//title").text_content() == "Úkol <hotový>"
-    assert not page.xpath("//b | //img | //script")
-    assert "</td></table><script>alert(1)</script>" in page.text_content()
+    assert not page.xpath("//b | //img | //script | //i | //u | //s | //em")
+    for text in ("</td></table><script>alert(1)</script>", "<i>Hotovo</i>", "<u>Zlomky</u>", "8 / 10 <s>správně</s>"):
+        assert text in page.text_content()
+    assert page.xpath("//a/@href")[-1] == 'https://edumaton.example/parent?a="><script>'
 
 
 @pytest.mark.asyncio

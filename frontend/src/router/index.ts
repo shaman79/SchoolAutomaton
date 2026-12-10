@@ -42,6 +42,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/parent', name: 'parent', component: () => import('@/views/ParentView.vue') },
   { path: '/parents', redirect: { name: 'parent' } },
   { path: '/resume', name: 'resume', component: () => import('@/views/ResumeView.vue') },
+  // The links in parents' emails: confirm the address, or stop the emails (id + token in the fragment).
+  { path: '/mail/:action(confirm|stop)', name: 'mail-link', component: () => import('@/views/MailLinkView.vue') },
   { path: '/admin/login', name: 'admin-login', component: () => import('@/views/admin/AdminLoginView.vue') },
   {
     path: '/admin',

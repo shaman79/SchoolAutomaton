@@ -32,6 +32,7 @@ import { toast } from '@/components/common/useToasts'
 import AssignmentComposer from '@/components/parents/AssignmentComposer.vue'
 import AssignmentList from '@/components/parents/AssignmentList.vue'
 import BakalariCard from '@/components/parents/BakalariCard.vue'
+import ParentMailCard from '@/components/parents/ParentMailCard.vue'
 import ParentCodeCard from '@/components/parents/ParentCodeCard.vue'
 import ParentCodeShare from '@/components/parents/ParentCodeShare.vue'
 import ParentSummaryPanel from '@/components/parents/ParentSummaryPanel.vue'
@@ -522,6 +523,9 @@ watch(() => parent.period, loadSummary)
             @prepare="onPrepare"
             @revoked="markRevoked"
           />
+
+          <!-- Emails about the child: a weekly overview, a note on evenings with news -->
+          <ParentMailCard :key="`mail-${child.id}`" :code="child.code" @revoked="markRevoked" />
 
           <!-- The overview, for the period chosen right here -->
           <section class="sa-pview__overview" aria-labelledby="sa-pview-overview">

@@ -16,7 +16,8 @@ back.
 
 The username and password are used once, to sign in; only the refresh token is kept (encrypted),
 and each sync swaps it for the new one the school hands out. When the school stops accepting it,
-the connection waits for the parent to sign in again (``login_needed``).
+the connection waits for the parent to sign in again (``login_needed``; their confirmed addresses get an email
+saying so, services/parent_mail_service.py).
 
 Nothing here holds a database connection while the school's server or a model is answering."""
 
@@ -46,7 +47,7 @@ from ..models import BakalariItem, BakalariLink, Profile
 from ..schemas.bakalari import BakalariStatusOut, BakalariWaitingOut
 from ..schemas.enums import Mode
 from ..schemas.intent import ProceedDecision
-from . import family_service, profile_service
+from . import family_service, parent_mail_service, profile_service
 from .cost_guard import ai_budget_exceeded
 
 logger = logging.getLogger("schoolautomaton.bakalari")
@@ -490,6 +491,7 @@ async def _sync(profile_id: int) -> list[BackgroundTasks]:
         if not token:  # APP_SECRET changed: the stored sign-in can't be read any more
             link.status = "login_needed"
             await db.commit()
+            await parent_mail_service.bakalari_login_needed(profile_id)
             return []
 
     homeworks: list[bakalari.Homework] = []
@@ -518,7 +520,8 @@ async def _sync(profile_id: int) -> list[BackgroundTasks]:
                 raise failures[0]
     except bakalari.BakalariAuthFailed:
         logger.warning("Bakaláři no longer accepts the sign-in for learner %s", profile_id)
-        await _update_link(profile_id, cipher, status="login_needed", last_sync_at=now)
+        if await _update_link(profile_id, cipher, status="login_needed", last_sync_at=now) is not None:
+            await parent_mail_service.bakalari_login_needed(profile_id)
         return []
     except bakalari.BakalariError as exc:
         logger.warning("Bakaláři sync for learner %s didn't get through: %s", profile_id, exc)
