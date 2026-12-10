@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field
+from pydantic import EmailStr, Field, field_validator
 
 from .common import AppModel, StrictModel
 from .enums import Mode
@@ -76,3 +77,43 @@ class AssignOut(AppModel):
 
     decision: Decision
     assignment: AssignmentOut | None = None
+
+
+class ParentMailIn(StrictModel):
+    """A parent asks for emails about the learner they follow (POST /parent/mail): a confirmation
+    link goes to the address first. ``language`` and ``time_zone`` come from the parent's device."""
+
+    address: EmailStr
+    language: Literal["cs", "en"]
+    time_zone: str = Field(min_length=1, max_length=64)
+    weekly: bool = True
+    evening: bool = False
+
+    @field_validator("time_zone")
+    @classmethod
+    def _known_zone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("unknown time zone") from exc
+        return value
+
+
+class ParentMailChange(StrictModel):
+    weekly: bool
+    evening: bool
+
+
+class ParentMailOut(AppModel):
+    id: int
+    address: str
+    confirmed: bool  # false: the confirmation link hasn't been opened yet, nothing else is sent
+    weekly: bool
+    evening: bool
+
+
+class MailLinkIn(StrictModel):
+    """The id and token from a link in an email (confirm / stop the emails)."""
+
+    id: int
+    token: str = Field(min_length=1, max_length=100)

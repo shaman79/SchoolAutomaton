@@ -25,7 +25,8 @@ export function schoolYearOptions(educationLocale: string | null | undefined): n
   return Array.from({ length: max - SCHOOL_YEAR_MIN + 1 }, (_, i) => SCHOOL_YEAR_MIN + i)
 }
 
-/** "4. třída" / "2. ročník SŠ" / "Grade 4" / "Year 5" for an exact school year. */
+/** "4. třída" / "2. ročník SŠ" / "Grade 4" / "Year 5" for an exact school year. Parents' emails name
+ *  the class the same way (backend services/parent_mail_service.py `_school_year_label`): change both. */
 export function schoolYearLabel(
   year: number,
   educationLocale: string | null | undefined,

@@ -378,6 +378,10 @@
           "label": "Adresa odesílatele",
           "help": "Adresa, ze které e-maily přijdou. Obvykle musí patřit k účtu výše."
         },
+        "alert_email": {
+          "label": "Adresa pro upozornění",
+          "help": "Sem přijde e-mail, když požadavek žáka skončí na obrazovce s pomocí, když se vyčerpá denní rozpočet na AI a když se lekce nedaří připravit."
+        },
         "rate_per_min": {
           "label": "Požadavků na žáka za minutu"
         },
@@ -912,6 +916,28 @@
         "bad_address": "Tahle adresa nevypadá jako Bakaláři školy. Zkontrolujte ji prosím — začíná https://.",
         "unreachable": "Bakaláři školy teď neodpovídají. Zkontrolujte adresu, nebo to zkuste později."
       }
+    },
+    "mail": {
+      "title": "E-maily",
+      "intro": "Každou neděli večer vám může přijít týdenní přehled e-mailem a když chcete, i krátké shrnutí večer ve dnech, kdy se něco stalo. E-maily nikdy neuvádějí jméno dítěte, jen třídu.",
+      "address_label": "Váš e-mail",
+      "weekly": "Týdenní přehled v neděli",
+      "evening": "Shrnutí večer ve dnech s novinkami",
+      "add": "Poslat potvrzovací odkaz",
+      "sent": "Na {address} jsme poslali potvrzovací odkaz. E-maily začnou chodit, až ho otevřete.",
+      "confirmed": "Zapnuto",
+      "waiting": "Čeká na otevření potvrzovacího odkazu",
+      "send_again": "Poslat odkaz znovu",
+      "remove": "Odebrat",
+      "removed": "Na {address} už e-maily nepřijdou.",
+      "load_error": "E-maily se nepodařilo načíst.",
+      "err": {
+        "mail_off": "Odesílání e-mailů zatím na tomto serveru není nastavené.",
+        "already_added": "Na tuto adresu už e-maily chodí.",
+        "too_many": "Adres je už 5. Nejdřív jednu odeberte.",
+        "wait": "Odkaz tam odešel před pár minutami. Podívejte se do schránky, nebo to zkuste za 10 minut.",
+        "mail_failed": "E-mail se nepodařilo odeslat. Zkuste to později."
+      }
     }
   },
   "tasks": {
@@ -962,5 +988,16 @@
     "connection_title": "Nemůžeme se spojit se serverem",
     "connection_body": "Neboj, tvůj pokrok je uložený. Zkontroluj internet a pak to zkus znovu.",
     "app_updated": "Aplikace se právě aktualizovala. Načti stránku znovu a pokračuj."
+  },
+  "mail_link": {
+    "confirm_title": "E-mail potvrzen",
+    "confirm_body": "Na tuto adresu budou chodit e-maily o vašem dítěti. Které to budou, se dá změnit na stránce pro rodiče.",
+    "stop_title": "E-maily zrušeny",
+    "stop_body": "Na tuto adresu už žádné e-maily nepřijdou. Rodič ji může v telefonu znovu přidat.",
+    "bad_title": "Tento odkaz nefunguje",
+    "bad_body": "Možná je zkrácený, nebo byla adresa mezitím odebrána.",
+    "failed_title": "Něco se nepovedlo",
+    "failed_body": "Zkontrolujte připojení a zkuste to znovu.",
+    "open": "Otevřít stránku pro rodiče"
   }
 }

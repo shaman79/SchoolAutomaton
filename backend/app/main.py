@@ -84,14 +84,14 @@ async def lifespan(app: FastAPI):
         "SchoolAutomaton backend ready (env=%s, model=%s, sanitizer=%s)",
         settings.env, settings.model_id, settings.sanitizer_model_id,
     )
-    sync_round = _start_bakalari_round()
+    rounds = [r for r in (_start_bakalari_round(), _start_parent_mail_round()) if r is not None]
     try:
         yield
     finally:
-        if sync_round is not None:
-            sync_round.cancel()
+        for background_round in rounds:
+            background_round.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
-                await sync_round
+                await background_round
 
 
 def _start_bakalari_round() -> asyncio.Task | None:
@@ -100,6 +100,16 @@ def _start_bakalari_round() -> asyncio.Task | None:
     if settings.env.lower() == "test" or settings.bakalari_sync_minutes <= 0:
         return None
     from .services.bakalari_service import run_periodic  # noqa: PLC0415
+
+    return asyncio.get_running_loop().create_task(run_periodic())
+
+
+def _start_parent_mail_round() -> asyncio.Task | None:
+    """Parents' weekly overviews and evening notes (services/parent_mail_service). Not under tests,
+    which call ``send_due`` themselves."""
+    if settings.env.lower() == "test":
+        return None
+    from .services.parent_mail_service import run_periodic  # noqa: PLC0415
 
     return asyncio.get_running_loop().create_task(run_periodic())
 

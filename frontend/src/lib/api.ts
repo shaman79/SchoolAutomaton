@@ -22,6 +22,7 @@ import type {
   Mode,
   ParentChildInfo,
   ParentCodeInfo,
+  ParentMail,
   ParentSummary,
   ProfileCreateOut,
   ProfileEnvelope,
@@ -287,6 +288,21 @@ export const api = {
   parentBakalariSchools: (code: string, town: string) =>
     request<BakalariSchool[]>(`/parent/bakalari/schools?town=${encodeURIComponent(town)}`, { parentCode: code }),
 
+  /** Addresses that get emails about the child (every parent following them sees all). */
+  parentMails: (code: string) => request<ParentMail[]>('/parent/mail', { parentCode: code }),
+  /** Mails the address a confirmation link (again, for one not confirmed yet). 409 `mail_off` /
+   *  `already_added` / `too_many`, 429 `wait`, 502 `mail_failed`. */
+  parentAddMail: (
+    code: string,
+    body: { address: string; language: string; time_zone: string; weekly: boolean; evening: boolean },
+  ) => request<ParentMail>('/parent/mail', { method: 'POST', body, parentCode: code }),
+  parentChangeMail: (code: string, id: number, body: { weekly: boolean; evening: boolean }) =>
+    request<ParentMail>(`/parent/mail/${id}`, { method: 'PUT', body, parentCode: code }),
+  parentRemoveMail: (code: string, id: number) =>
+    request<void>(`/parent/mail/${id}`, { method: 'DELETE', parentCode: code }),
+  /** The link in an email (`/mail/confirm` or `/mail/stop`): 404 = the link doesn't work. */
+  mailLink: (action: 'confirm' | 'stop', link: { id: number; token: string }) =>
+    request<void>(`/mail/${action}`, { method: 'POST', body: link }),
   // ------------------------------------------------------------------------- admin
   adminLogin: (username: string, password: string) =>
     request<{ access_token: string; token_type: string; expires_in: number }>(

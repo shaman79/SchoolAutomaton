@@ -14,12 +14,13 @@ import app.sanitization as sanitization_pkg
 from app.api.v1.routes import parent as parent_routes
 from app.api.v1.routes import requests as req_routes
 from app.core.security import decrypt_secret
+from app.db.base import utcnow
 from app.db.session import SessionLocal
 from app.integrations import bakalari
-from app.models import Assignment, BakalariItem, BakalariLink, LearningRequest, Profile
+from app.models import Assignment, BakalariItem, BakalariLink, LearningRequest, ParentMail, Profile
 from app.schemas.enums import GradeBand, Mode, Subject
 from app.schemas.intent import ClarifyDecision, ProceedDecision, RefuseDecision, StructuredIntent
-from app.services import bakalari_service, family_service
+from app.services import bakalari_service, family_service, parent_mail_service
 
 from .test_parent_access import _parent, _parent_code
 from .test_progress_resume import _new_profile
@@ -466,6 +467,28 @@ async def test_nothing_is_prepared_while_the_budget_is_used_up(client, school, s
     monkeypatch.setattr(bakalari_service, "ai_budget_exceeded", fine)
     await bakalari_service.sync_now(pid)
     assert len((await client.get(f"{API}/parent/assignments", headers=_parent(code))).json()) == 1
+
+
+async def test_parents_get_one_email_when_the_sign_in_expires(client, school, sanitizer, generations, monkeypatch):
+    sent: list = []
+
+    async def fake_send(to, mail):
+        sent.append((to, mail))
+
+    monkeypatch.setattr(parent_mail_service, "send_mail", fake_send)
+    code, pid = await _connected(client, school)
+    async with SessionLocal() as db:
+        db.add_all([
+            ParentMail(profile_id=pid, address="rodic@example.cz", language="en", time_zone="Europe/Prague",
+                       confirmed_at=utcnow()),
+            ParentMail(profile_id=pid, address="not-yet@example.cz", language="en", time_zone="Europe/Prague"),
+        ])
+        await db.commit()
+    school.valid_refresh = None
+    await bakalari_service.sync_now(pid)
+    await bakalari_service.sync_now(pid)  # it waits for the parent now: no second email
+    ((to, mail),) = sent
+    assert to == "rodic@example.cz" and mail.heading == "Bakaláři needs you to sign in again"
 
 
 async def test_an_expired_sign_in_waits_for_the_parent(client, school, sanitizer, generations):

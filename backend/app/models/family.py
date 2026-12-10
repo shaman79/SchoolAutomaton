@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db.base import Base, utcnow
@@ -53,3 +53,30 @@ class Assignment(Base):
     origin: Mapped[str | None] = mapped_column(String(12), nullable=True)
     # Homework: the day it is due (shown with the task).
     due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class ParentMail(Base):
+    """An email address a parent gave for a learner they follow (services/parent_mail_service.py):
+    a weekly overview, an evening note, a message when Bakaláři needs signing in again. Nothing is
+    sent before the address is confirmed by the link mailed to it. It belongs to the learner's parent
+    code: a new code or "stop sharing" deletes it. No name of the child is kept — emails say the class."""
+
+    __tablename__ = "parent_mails"
+    __table_args__ = (UniqueConstraint("profile_id", "address"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    address: Mapped[str] = mapped_column(String(254))
+    language: Mapped[str] = mapped_column(String(5))  # cs|en: the parent's screen when they added it
+    time_zone: Mapped[str] = mapped_column(String(64))  # IANA, from the parent's device: when 18:00 is
+    weekly: Mapped[bool] = mapped_column(Boolean, default=True)
+    evening: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    confirm_sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The parent's local day the last weekly overview went out / the evening news was last looked at.
+    weekly_sent_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    evening_checked_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # What an evening note already told ("done 12", "new 15", "failed 9"); None until the first look,
+    # which only notes what is there (no note about tasks from before the parent asked for it).
+    evening_told: Mapped[list | None] = mapped_column(JSON, nullable=True)

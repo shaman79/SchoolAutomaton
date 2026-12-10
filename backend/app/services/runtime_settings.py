@@ -8,7 +8,8 @@ Which value applies, highest first:
 
 A change applies at once: every model call, budget check, limit and email reads ``settings`` when it
 runs, and the backend is a single process. Undoing a change returns to the value the process started
-with (2, else 3). Only the models, the daily budget and the mail server are editable, models from a
+with (2, else 3). Only the models, the daily budget, the mail server and the alert address are
+editable, models from a
 fixed list this app was evaluated with — a typo there would fail every lesson. The mail password is
 stored encrypted with APP_SECRET and, like the API keys, only ever reported as set / not set — never
 sent back or logged. API keys stay in ``.env``.
@@ -69,6 +70,7 @@ SPECS: tuple[_Spec, ...] = (
     _Spec("smtp_username", "mail", "text", editable=True),
     _Spec("smtp_password", "mail", "secret", editable=True),
     _Spec("smtp_from", "mail", "email", editable=True),
+    _Spec("alert_email", "mail", "email", editable=True),
     _Spec("rate_per_min", "limits", "integer"),
     _Spec("rate_per_day", "limits", "integer"),
     _Spec("rate_ip_multiplier", "limits", "integer"),

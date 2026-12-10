@@ -4,7 +4,8 @@ Spend is today's (UTC) sum of ``generation_usage.est_cost_usd`` — every logged
 ``core.pricing``. Rows whose model has no known price carry ``NULL`` and don't count.
 
 * :func:`ensure_ai_budget` — call before starting paid generation (lesson/quiz generation start,
-  on-demand section fills); raises ``HTTPException(503, detail="daily_budget")`` once the cap is hit.
+  on-demand section fills); raises ``HTTPException(503, detail="daily_budget")`` once the cap is hit
+  (and tells the admin by email, once a day — services/alert_service).
 * :func:`ai_budget_exceeded` — the non-raising check, for paths with a free fallback (free-text
   grading falls back to deterministic grading instead of failing).
 
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.config import settings
 from ..models import GenerationUsage
+from . import alert_service
 
 BUDGET_DETAIL = "daily_budget"
 
@@ -47,4 +49,5 @@ async def ai_budget_exceeded(db: AsyncSession, now: datetime | None = None) -> b
 async def ensure_ai_budget(db: AsyncSession) -> None:
     """Raise ``HTTPException(503, detail="daily_budget")`` when today's AI budget is used up."""
     if await ai_budget_exceeded(db):
+        alert_service.budget_used_up()
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=BUDGET_DETAIL)

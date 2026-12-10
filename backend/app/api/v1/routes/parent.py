@@ -16,11 +16,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ....core.config import settings
 from ....models import Profile
 from ....sanitization import ratelimit, sanitize_request
-from ....schemas.family import AssignIn, AssignmentOut, AssignOut, ParentChildOut
+from ....schemas.family import (
+    AssignIn,
+    AssignmentOut,
+    AssignOut,
+    ParentChildOut,
+    ParentMailChange,
+    ParentMailIn,
+    ParentMailOut,
+)
 from ....schemas.intent import ProceedDecision
 from ....schemas.profile import ParentSummary
-from ....services import bakalari_service, family_service, profile_service, summary_service
+from ....services import (
+    bakalari_service,
+    family_service,
+    parent_mail_service,
+    profile_service,
+    summary_service,
+)
 from ....services.cost_guard import ensure_ai_budget
+from ....services.mail_service import MailError, MailNotConfigured
 from ...deps import (
     ParentAccess,
     RequestContext,
@@ -186,3 +201,53 @@ async def remove_assignment(
     """Take a task back: it leaves the learner's home screen (and, unopened, their history)."""
     if not await family_service.remove_assignment(db, access.child, assignment_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown task")
+
+
+@router.get("/mail", response_model=list[ParentMailOut])
+async def list_mails(access: ParentAccess = Depends(get_parent_access), db: AsyncSession = Depends(get_db)):
+    """The addresses that get emails about this learner (every parent following them sees all)."""
+    return await parent_mail_service.list_mails(db, access.child)
+
+
+@router.post("/mail", response_model=ParentMailOut)
+async def add_mail(
+    body: ParentMailIn, access: ParentAccess = Depends(get_parent_access), db: AsyncSession = Depends(get_db)
+):
+    """Mails the address a confirmation link; nothing else goes there until it is opened. Asking
+    again for an address not confirmed yet sends a new link. 409 ``mail_off`` (no mail server or no
+    public address of the site), ``already_added``, ``too_many``; 429 ``wait`` (a link went there in
+    the last 10 minutes); 502 ``mail_failed``."""
+    try:
+        return await parent_mail_service.add(db, access.child, body)
+    except MailNotConfigured as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "mail_off") from exc
+    except parent_mail_service.AlreadyAdded as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "already_added") from exc
+    except parent_mail_service.TooManyAddresses as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "too_many") from exc
+    except parent_mail_service.ConfirmSentRecently as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "wait") from exc
+    except MailError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "mail_failed") from exc
+
+
+@router.put("/mail/{mail_id}", response_model=ParentMailOut)
+async def change_mail(
+    mail_id: int,
+    body: ParentMailChange,
+    access: ParentAccess = Depends(get_parent_access),
+    db: AsyncSession = Depends(get_db),
+):
+    """Which emails the address gets: the weekly overview, the evening note."""
+    out = await parent_mail_service.change(db, access.child, mail_id, body)
+    if out is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown address")
+    return out
+
+
+@router.delete("/mail/{mail_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_mail(
+    mail_id: int, access: ParentAccess = Depends(get_parent_access), db: AsyncSession = Depends(get_db)
+):
+    if not await parent_mail_service.remove(db, access.child, mail_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown address")

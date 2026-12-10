@@ -376,6 +376,10 @@
           "label": "Sender address",
           "help": "The address emails come from. It usually has to belong to the account above."
         },
+        "alert_email": {
+          "label": "Alert address",
+          "help": "Gets an email when a learner's request goes to the support screen, when the day's AI budget is used up, and when lessons can't be made."
+        },
         "rate_per_min": {
           "label": "Requests per learner per minute"
         },
@@ -910,6 +914,28 @@
         "bad_address": "That doesn't look like a school's Bakaláři address. Please check it — it starts with https://.",
         "unreachable": "The school's Bakaláři isn't answering. Check the address, or try again later."
       }
+    },
+    "mail": {
+      "title": "Emails",
+      "intro": "Get a weekly overview by email on Sunday evening, and if you like a short note on evenings when something happened. Emails never name your child, only their class.",
+      "address_label": "Your email address",
+      "weekly": "Weekly overview on Sundays",
+      "evening": "Note on evenings with news",
+      "add": "Send confirmation link",
+      "sent": "We sent a confirmation link to {address}. Emails start once you open it.",
+      "confirmed": "On",
+      "waiting": "Waiting for you to open the confirmation link",
+      "send_again": "Send the link again",
+      "remove": "Remove",
+      "removed": "{address} gets no more emails.",
+      "load_error": "Emails couldn't be loaded.",
+      "err": {
+        "mail_off": "Email isn't set up on this server yet.",
+        "already_added": "This address already gets emails.",
+        "too_many": "There are already 5 addresses. Remove one first.",
+        "wait": "A link went there a few minutes ago. Check your inbox, or try again in 10 minutes.",
+        "mail_failed": "The email couldn't be sent. Try again later."
+      }
     }
   },
   "tasks": {
@@ -960,5 +986,16 @@
     "connection_title": "We can't reach the server",
     "connection_body": "Don't worry — your progress is saved. Check your internet, then try again.",
     "app_updated": "The app was just updated. Reload the page to keep going."
+  },
+  "mail_link": {
+    "confirm_title": "Email confirmed",
+    "confirm_body": "Emails about your child will come to this address. Which ones can be changed on the parent's page.",
+    "stop_title": "Emails stopped",
+    "stop_body": "No more emails will come to this address. A parent can add it again on their phone.",
+    "bad_title": "This link doesn't work",
+    "bad_body": "It may be cut short, or the address was removed meanwhile.",
+    "failed_title": "Something went wrong",
+    "failed_body": "Check the connection and try again.",
+    "open": "Open the parent's page"
   }
 }

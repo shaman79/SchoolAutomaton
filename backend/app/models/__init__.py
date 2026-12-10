@@ -18,7 +18,7 @@ from .content import (
     Misconception,
     SectionVisual,
 )
-from .family import Assignment, ParentLink
+from .family import Assignment, ParentLink, ParentMail
 from .gamification import BadgeDefinition, ProfileBadge, SkillMastery, XpEvent
 from .learning import LearningRequest, SanitizationAudit
 from .profile import Profile, ProfileSettings, StreakState
@@ -45,6 +45,7 @@ __all__ = [
     "SectionVisual",
     "Assignment",
     "ParentLink",
+    "ParentMail",
     "BadgeDefinition",
     "ProfileBadge",
     "SkillMastery",

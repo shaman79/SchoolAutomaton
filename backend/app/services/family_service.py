@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.security import decrypt_secret, encrypt_secret, generate_parent_code, hash_parent_code
@@ -21,6 +21,7 @@ from ..models import (
     Lesson,
     LessonProgress,
     ParentLink,
+    ParentMail,
     Profile,
     Quiz,
     QuizAttempt,
@@ -83,6 +84,8 @@ async def new_code(db: AsyncSession, profile: Profile) -> ParentCodeOut:
     if link is None:
         link = ParentLink(profile_id=profile.id)
         db.add(link)
+    else:  # the parents following with the old code lose their emails too
+        await db.execute(delete(ParentMail).where(ParentMail.profile_id == profile.id))
     link.code_hash = code_hash
     link.code_encrypted = encrypt_secret(code)
     link.created_at = now
@@ -95,6 +98,7 @@ async def remove_code(db: AsyncSession, profile: Profile) -> None:
     link = await get_link(db, profile)
     if link is not None:
         await db.delete(link)
+        await db.execute(delete(ParentMail).where(ParentMail.profile_id == profile.id))
         await db.flush()
 
 

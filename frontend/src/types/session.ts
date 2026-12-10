@@ -386,6 +386,16 @@ export interface ParentChildInfo {
   education_locale: string | null
 }
 
+/** An address that gets emails about a followed child (GET /parent/mail). Nothing but the confirmation
+ *  goes there until its link is opened (`confirmed`). */
+export interface ParentMail {
+  id: number
+  address: string
+  confirmed: boolean
+  weekly: boolean
+  evening: boolean
+}
+
 /** preparing → ready → started → done; failed = couldn't be prepared (starting it retries). */
 export type AssignmentStatus = 'preparing' | 'ready' | 'started' | 'done' | 'failed'
 
