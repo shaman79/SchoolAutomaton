@@ -11,6 +11,7 @@ import smtplib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+import lxml.html
 import pytest
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -22,7 +23,7 @@ from app.core.security import decrypt_secret, hash_password
 from app.db.session import SessionLocal
 from app.llm import client as llm_client
 from app.models import AdminUser, AppSetting, GenerationUsage
-from app.services import cost_guard, runtime_settings
+from app.services import cost_guard, mail_service, runtime_settings
 
 API = "/api/v1/admin"
 EDITABLE = runtime_settings.EDITABLE_KEYS
@@ -389,8 +390,9 @@ async def _set_mail(client, headers, **values) -> None:
         assert r.status_code == 200, r.text
 
 
-def _fake_smtp(monkeypatch, log: list, fail: Exception | None = None):
-    """smtplib's SMTP / SMTP_SSL, recording the conversation instead of opening a connection."""
+def _fake_smtp(monkeypatch, log: list, fail: Exception | None = None, sent: list | None = None):
+    """smtplib's SMTP / SMTP_SSL, recording the conversation (and the messages in ``sent``) instead of
+    opening a connection."""
 
     class Fake:
         def __init__(self, host, port, timeout=None, context=None):
@@ -412,6 +414,8 @@ def _fake_smtp(monkeypatch, log: list, fail: Exception | None = None):
 
         def send_message(self, message):
             log.append(("send", message["From"], message["To"], message["Subject"]))
+            if sent is not None:
+                sent.append(message)
 
     monkeypatch.setattr(smtplib, "SMTP", type("SMTP", (Fake,), {}))
     monkeypatch.setattr(smtplib, "SMTP_SSL", type("SMTP_SSL", (Fake,), {}))
@@ -492,6 +496,45 @@ async def test_a_test_mail_goes_through_the_server_set_here(client, monkeypatch,
     assert (("starttls",) in log) is (security == "starttls")
     assert ("login", "school@example.cz", SMTP_PASSWORD) in log
     assert log[-1] == ("send", "school@example.cz", "parent@example.cz", "EduMaton: test email")
+
+
+@pytest.mark.asyncio
+async def test_a_test_mail_is_a_page_with_the_same_words_as_plain_text(client, monkeypatch):
+    monkeypatch.setattr(settings, "public_url", "https://edumaton.example")
+    headers = await _token(client)
+    await _set_mail(client, headers)
+    sent: list = []
+    _fake_smtp(monkeypatch, [], sent=sent)
+    r = await client.post(f"{API}/mail/test", json={"to": "parent@example.cz"}, headers=headers)
+    assert r.status_code == 204, r.text
+    (message,) = sent
+    assert message.get_content_type() == "multipart/alternative"
+    text = message.get_body(("plain",)).get_content()
+    page = lxml.html.document_fromstring(message.get_body(("html",)).get_content())
+    words = [page.find(".//h1").text_content()] + [p.text_content() for p in page.iter("p")]
+    assert words[0] == "Sending mail works" and len(words) > 1
+    assert all(w in text for w in words)
+    assert page.xpath("//meta[@name='viewport']")  # phones show it at their own width
+    assert page.xpath("//a[@href='https://edumaton.example']") and "https://edumaton.example" in text
+
+
+@pytest.mark.asyncio
+async def test_mail_shows_text_as_text_never_as_markup(client, monkeypatch):
+    await _set_mail(client, await _token(client))
+    sent: list = []
+    _fake_smtp(monkeypatch, [], sent=sent)
+    await mail_service.send_mail(
+        "parent@example.cz",
+        "Úkol <hotový>",
+        heading="Zlomky <b>a</b> & desetinná čísla",
+        paragraphs=['<img src=x onerror="alert(1)">'],
+        footer="</td></table><script>alert(1)</script>",
+    )
+    page = lxml.html.document_fromstring(sent[0].get_body(("html",)).get_content())
+    assert page.find(".//h1").text_content() == "Zlomky <b>a</b> & desetinná čísla"
+    assert page.find(".//title").text_content() == "Úkol <hotový>"
+    assert not page.xpath("//b | //img | //script")
+    assert "</td></table><script>alert(1)</script>" in page.text_content()
 
 
 @pytest.mark.asyncio
