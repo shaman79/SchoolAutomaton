@@ -3,6 +3,9 @@
 The standard library's smtplib runs in a worker thread, so a slow mail server never blocks the event
 loop. Only STARTTLS or implicit TLS (``runtime_settings.SMTP_SECURITY``), with the certificate
 checked: the login never crosses the network in the clear.
+
+Every email is a page laid out for phones and computers (``data/mail_layout.html``) with the same
+words as plain text for mail apps that show no HTML.
 """
 
 from __future__ import annotations
@@ -12,6 +15,9 @@ import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
+from html import escape
+from pathlib import Path
+from string import Template
 from typing import Literal
 
 from ..core.config import settings
@@ -19,6 +25,10 @@ from ..core.config import settings
 logger = logging.getLogger("schoolautomaton.mail")
 
 SMTP_TIMEOUT_S = 20.0
+
+_LAYOUT = Template(
+    (Path(__file__).resolve().parent.parent / "data" / "mail_layout.html").read_text(encoding="utf-8")
+)
 
 MailFailure = Literal["connect", "timeout", "tls", "auth", "rejected", "failed"]
 
@@ -35,15 +45,29 @@ class MailError(Exception):
         self.reason: MailFailure = reason
 
 
-async def send_mail(to: str, subject: str, text: str) -> None:
-    """Send a plain-text email to one validated address."""
+async def send_mail(to: str, subject: str, *, heading: str, paragraphs: list[str], footer: str) -> None:
+    """Send an email to one validated address. Every value is plain text: it is escaped here, so a
+    title from a model can't add markup. ``footer`` says why the recipient gets this email."""
     if not settings.smtp_host or not settings.smtp_from:
         raise MailNotConfigured
+    site = settings.public_url
     message = EmailMessage()
     message["From"] = settings.smtp_from
     message["To"] = to
     message["Subject"] = subject
-    message.set_content(text)
+    message.set_content("\n\n".join([heading, *paragraphs, "-- ", footer, *([site] if site else [])]) + "\n")
+    brand = escape(settings.app_name)
+    if site:
+        brand = f'<a href="{escape(site)}" style="color:#4f46e5;text-decoration:none;">{brand}</a>'
+    html = _LAYOUT.substitute(
+        subject=escape(subject),
+        preview=escape(paragraphs[0]),  # the line mail apps show under the subject in the inbox
+        brand=brand,
+        heading=escape(heading),
+        paragraphs="\n".join(f'<p style="margin:16px 0 0;">{escape(text)}</p>' for text in paragraphs),
+        footer=escape(footer),
+    )
+    message.add_alternative(html, subtype="html")
     # Read once: an admin may change a setting while the thread runs.
     host, port, security = settings.smtp_host, settings.smtp_port, settings.smtp_security
     username, password = settings.smtp_username, settings.smtp_password

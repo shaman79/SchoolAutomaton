@@ -84,7 +84,9 @@ consume only the frozen `StructuredIntent`. See `tests/test_no_raw_leak.py`.
   and re-applied at startup (one backend process). API keys come only from the environment and are reported as
   set / not set. The mail password is stored Fernet-encrypted (`is_secret`), reported only as set / not set and
   never logged. Mail (`services/mail_service.py`) goes out over STARTTLS or implicit TLS only, with the
-  certificate checked; the admin can send a test email (`POST /admin/mail/test`).
+  certificate checked; the admin can send a test email (`POST /admin/mail/test`). Every email is an HTML page
+  for phones and computers (`app/data/mail_layout.html`, values escaped) with the same words as a plain-text
+  alternative.
 - **Structured LLM output**: the native structured-output format `messages.parse(output_format=PydanticModel)` builds, sent with `messages.create` so usage is logged and `stop_reason` checked before the output is validated (JSON-in-prompt for big schemas, tool use for the classifier). **Never** assistant
   prefill, **never** send `temperature`/`top_p`/`top_k`/`budget_tokens` (400 on Opus 4.8+). `thinking={"type":
   "adaptive"}` always on. Always check `stop_reason` before trusting parsed output. JSON-schema `minimum/maximum/

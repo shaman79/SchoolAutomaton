@@ -215,8 +215,13 @@ async def send_test_mail(body: MailTestIn, admin: AdminUser = Depends(get_curren
         await mail_service.send_mail(
             body.to,
             subject=f"{cfg.app_name}: test email",
-            text=f"This is a test email from {cfg.app_name} (admin → Settings → Mail).\n"
-            "If you can read it, sending mail works.\n",
+            heading="Sending mail works",
+            paragraphs=[
+                f"This is a test email from {cfg.app_name}.",
+                "If you can read it, the mail server, login and sender address set in admin → Settings → Mail "
+                "all work.",
+            ],
+            footer=f"You got this email because an admin sent a test from {cfg.app_name} admin → Settings → Mail.",
         )
     except mail_service.MailNotConfigured as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_configured") from exc
