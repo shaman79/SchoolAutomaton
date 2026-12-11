@@ -2,13 +2,14 @@
 /**
  * Emails about the followed child, on the parent's device: the addresses that get them (any parent
  * following the child sees all), which ones each gets — the weekly overview on Sunday evening, a short
- * note on evenings with news — and a form to add one. An address gets nothing but a confirmation link
- * until that link is opened; "send the link again" for one still waiting. The emails go out at 18:00
+ * note on evenings with news — and a form to add one (with no address yet the card is the intro and
+ * the form; once there is one, both fold behind "Add another address"). An address gets nothing but a
+ * confirmation link until that link is opened; "send the link again" for one still waiting. The emails go out at 18:00
  * in this device's time zone, in the language of this screen, and never name the child.
  *
  * 401 = the parent code stopped working (`revoked`). Mobile-first, WCAG 2.2 AA: states are words + icon.
  */
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SaButton from '@/components/common/SaButton.vue'
@@ -32,6 +33,8 @@ const weekly = ref(true)
 const evening = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
+const formOpen = ref(false)
+const addressField = ref<HTMLInputElement | null>(null)
 
 const ERRORS: Record<string, string> = {
   mail_off: 'parent.mail.err.mail_off',
@@ -81,6 +84,7 @@ async function add(): Promise<void> {
     const added = await send(to, { weekly: weekly.value, evening: evening.value })
     mails.value = [...mails.value.filter((m) => m.id !== added.id), added]
     address.value = ''
+    formOpen.value = false
     toast.success(t('parent.mail.sent', { address: added.address }))
   } catch (e) {
     if (isRevoked(e)) emit('revoked')
@@ -123,6 +127,16 @@ async function remove(m: ParentMail): Promise<void> {
   }
 }
 
+async function openForm(): Promise<void> {
+  formOpen.value = true
+  await nextTick()
+  addressField.value?.focus()
+}
+function closeForm(): void {
+  formOpen.value = false
+  error.value = null
+}
+
 function checked(event: Event): boolean {
   return (event.target as HTMLInputElement).checked
 }
@@ -140,13 +154,13 @@ function checked(event: Event): boolean {
     </div>
 
     <template v-else>
-      <p class="sa-pmail__text">{{ t('parent.mail.intro') }}</p>
+      <p v-if="!mails.length" class="sa-pmail__text">{{ t('parent.mail.intro') }}</p>
 
       <ul v-if="mails.length" class="sa-pmail__list">
         <li v-for="m in mails" :key="m.id" class="sa-pmail__item">
           <p class="sa-pmail__address">{{ m.address }}</p>
           <p class="sa-pmail__status">
-            <SaIcon :name="m.confirmed ? 'check' : 'clock'" :size="18" />
+            <SaIcon :name="m.confirmed ? 'check' : 'clock'" :size="16" />
             <span>{{ m.confirmed ? t('parent.mail.confirmed') : t('parent.mail.waiting') }}</span>
           </p>
           <label class="sa-pmail__check">
@@ -157,19 +171,32 @@ function checked(event: Event): boolean {
             <input type="checkbox" :checked="m.evening" @change="change(m, 'evening', checked($event))" />
             <span>{{ t('parent.mail.evening') }}</span>
           </label>
-          <div class="sa-pmail__row">
-            <SaButton v-if="!m.confirmed" variant="ghost" size="sm" @click="sendAgain(m)">
+          <div class="sa-pmail__row sa-pmail__actions">
+            <SaButton v-if="!m.confirmed" variant="subtle" size="sm" @click="sendAgain(m)">
               {{ t('parent.mail.send_again') }}
             </SaButton>
-            <SaButton variant="ghost" size="sm" @click="remove(m)">{{ t('parent.mail.remove') }}</SaButton>
+            <SaButton variant="subtle" size="sm" class="sa-pmail__quiet" @click="remove(m)">
+              {{ t('parent.mail.remove') }}
+            </SaButton>
           </div>
         </li>
       </ul>
 
-      <form class="sa-pmail__form" @submit.prevent="add">
+      <SaButton
+        v-if="mails.length && !formOpen"
+        variant="subtle"
+        size="sm"
+        icon="mail"
+        class="sa-pmail__more"
+        @click="openForm"
+      >
+        {{ t('parent.mail.add_another') }}
+      </SaButton>
+      <form v-else class="sa-pmail__form" @submit.prevent="add">
         <label :for="`sa-pmail-address-${uid}`" class="sa-pmail__label">{{ t('parent.mail.address_label') }}</label>
         <input
           :id="`sa-pmail-address-${uid}`"
+          ref="addressField"
           v-model="address"
           type="email"
           class="sa-pmail__input"
@@ -187,9 +214,12 @@ function checked(event: Event): boolean {
           <span>{{ t('parent.mail.evening') }}</span>
         </label>
         <p v-if="error" :id="`sa-pmail-error-${uid}`" class="sa-pmail__error" role="alert">{{ error }}</p>
-        <SaButton type="submit" variant="primary" class="sa-pmail__submit" :loading="busy" :disabled="!address.trim()">
-          {{ t('parent.mail.add') }}
-        </SaButton>
+        <div class="sa-pmail__row">
+          <SaButton type="submit" variant="primary" :loading="busy" :disabled="!address.trim()">
+            {{ t('parent.mail.add') }}
+          </SaButton>
+          <SaButton v-if="mails.length" variant="ghost" :disabled="busy" @click="closeForm">{{ t('parent.cancel') }}</SaButton>
+        </div>
       </form>
     </template>
   </section>
@@ -205,10 +235,14 @@ function checked(event: Event): boolean {
 .sa-pmail__h2 {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   margin: 0;
   font-size: 1.2rem;
-  font-weight: 800;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.sa-pmail__h2 :deep(svg) {
+  color: var(--color-primary);
 }
 .sa-pmail__text,
 .sa-pmail__muted,
@@ -241,23 +275,35 @@ function checked(event: Event): boolean {
 .sa-pmail__item {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  padding: 0.75rem 0.85rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-btn);
+  gap: 0.1rem;
+}
+.sa-pmail__item + .sa-pmail__item {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-line);
 }
 .sa-pmail__address {
   margin: 0;
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .sa-pmail__status {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  margin: 0;
-  font-size: 0.9rem;
+  margin: 0 0 0.15rem;
+  font-size: 0.85rem;
   color: var(--color-ink-soft);
+}
+/* Rare actions under an address: text buttons, lined up with the address. */
+.sa-pmail__actions {
+  margin-left: -0.85rem;
+}
+.sa-pmail__actions .sa-pmail__quiet {
+  color: var(--color-ink-soft);
+}
+.sa-pmail__more {
+  align-self: flex-start;
+  margin-left: -0.85rem;
 }
 .sa-pmail__form {
   display: flex;
@@ -297,8 +343,5 @@ function checked(event: Event): boolean {
   width: 1.3rem;
   height: 1.3rem;
   accent-color: var(--color-primary);
-}
-.sa-pmail__submit {
-  align-self: flex-start;
 }
 </style>

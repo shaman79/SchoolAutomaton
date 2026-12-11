@@ -48,7 +48,11 @@ it('adds an address, which waits for its confirmation link', async () => {
   const w = await render()
   expect(w.text()).toContain('mama@example.cz')
   expect(w.text()).toContain(t('parent.mail.confirmed'))
+  // With an address there, the intro and the form fold behind "Add another address".
+  expect(w.text()).not.toContain(t('parent.mail.intro'))
+  expect(w.find('form').exists()).toBe(false)
 
+  await button(w, 'parent.mail.add_another')!.trigger('click')
   await w.find('input[type="email"]').setValue(' tata@example.cz ')
   await w.findAll('form input[type="checkbox"]')[1].setValue(true)
   await w.find('form').trigger('submit')
@@ -64,6 +68,8 @@ it('adds an address, which waits for its confirmation link', async () => {
   expect(w.text()).toContain(t('parent.mail.waiting'))
   expect(button(w, 'parent.mail.send_again')).toBeTruthy()
   expect(toastTexts()).toContain(t('parent.mail.sent', { address: 'tata@example.cz' }))
+  expect(w.find('form').exists()).toBe(false)
+  await button(w, 'parent.mail.add_another')!.trigger('click')
   expect((w.find('input[type="email"]').element as HTMLInputElement).value).toBe('')
 })
 

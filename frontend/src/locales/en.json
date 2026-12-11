@@ -663,7 +663,8 @@
     "of_days": "{n} of {total}",
     "lessons": "Lessons",
     "quizzes": "Tests finished",
-    "answers": "Answers",
+    "answers": "Correct answers",
+    "answers_of": "{correct} of {n}",
     "answers_value": "{correct} of {n} correct",
     "topics_title": "What's going well, what to practise",
     "status": {
@@ -853,7 +854,7 @@
     "settings_hint_other": "Follow a child from this device and give them lessons and quizzes.",
     "bakalari": {
       "title": "Bakaláři",
-      "intro": "Connect the school's Bakaláři and new homework turns into lessons by itself (a quiz when it announces a test). After a weaker mark — a 3 or worse — a practice quiz on that topic is prepared.",
+      "intro": "Connect the school's Bakaláři and new homework turns into lessons or quizzes by itself. A mark of 3 or worse brings a practice quiz.",
       "connect": "Connect Bakaláři",
       "load_error": "Couldn't load the Bakaláři status.",
       "school_label": "School",
@@ -917,11 +918,12 @@
     },
     "mail": {
       "title": "Emails",
-      "intro": "Get a weekly overview by email on Sunday evening, and if you like a short note on evenings when something happened. Emails never name your child, only their class.",
+      "intro": "A weekly overview on Sunday evening and, if you like, a short note on evenings with news. Emails never name your child.",
       "address_label": "Your email address",
       "weekly": "Weekly overview on Sundays",
       "evening": "Note on evenings with news",
       "add": "Send confirmation link",
+      "add_another": "Add another address",
       "sent": "We sent a confirmation link to {address}. Emails start once you open it.",
       "confirmed": "On",
       "waiting": "Waiting for you to open the confirmation link",

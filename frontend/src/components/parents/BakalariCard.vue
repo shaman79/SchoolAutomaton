@@ -446,7 +446,7 @@ const lastRead = computed(() => {
                   </p>
                   <SaButton
                     v-if="w.hold !== 'budget'"
-                    variant="ghost"
+                    variant="subtle"
                     size="sm"
                     icon="sparkle"
                     class="sa-bak__prepare"
@@ -476,15 +476,18 @@ const lastRead = computed(() => {
         <div v-else class="sa-bak__row">
           <SaButton
             v-if="!relogin"
-            variant="subtle"
+            variant="ghost"
             size="sm"
+            icon="refresh"
             :loading="syncBusy || status.syncing"
             :disabled="syncBusy || status.syncing"
             @click="syncNow"
           >
             {{ t('parent.bakalari.sync_now') }}
           </SaButton>
-          <SaButton variant="ghost" size="sm" @click="confirmOff = true">{{ t('parent.bakalari.disconnect') }}</SaButton>
+          <SaButton variant="subtle" size="sm" class="sa-bak__quiet" @click="confirmOff = true">
+            {{ t('parent.bakalari.disconnect') }}
+          </SaButton>
         </div>
       </template>
     </template>
@@ -501,10 +504,14 @@ const lastRead = computed(() => {
 .sa-bak__h2 {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   margin: 0;
   font-size: 1.2rem;
-  font-weight: 800;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.sa-bak__h2 :deep(svg) {
+  color: var(--color-primary);
 }
 .sa-bak__text,
 .sa-bak__muted {
@@ -650,15 +657,19 @@ const lastRead = computed(() => {
   display: flex;
   align-items: center;
   margin: 0;
-  padding-top: 0.7rem;
-  font-size: 1rem;
-  font-weight: 800;
+  padding-top: 0.85rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
 }
 summary.sa-bak__group-title {
   min-height: var(--tap-min);
   padding-top: 0;
-  font-weight: 700;
-  color: var(--color-ink-soft);
+  font-size: 0.95rem;
+  letter-spacing: normal;
+  text-transform: none;
   cursor: pointer;
   list-style: none;
 }
@@ -699,8 +710,8 @@ summary.sa-bak__group-title:focus-visible {
 }
 .sa-bak__item-title {
   margin: 0;
-  font-weight: 800;
-  line-height: 1.3;
+  font-weight: 600;
+  line-height: 1.35;
 }
 .sa-bak__badge {
   display: inline-block;
@@ -718,19 +729,21 @@ summary.sa-bak__group-title:focus-visible {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
+  font-size: 0.925rem;
   line-height: 1.45;
+  color: var(--color-ink-soft);
   white-space: pre-line;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 .sa-bak__why {
   display: flex;
   align-items: flex-start;
   gap: 0.35rem;
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   line-height: 1.4;
   color: var(--color-ink-soft);
 }
@@ -740,7 +753,11 @@ summary.sa-bak__group-title:focus-visible {
 }
 .sa-bak__prepare {
   align-self: flex-start;
-  margin-top: 0.25rem;
+  margin-left: -0.85rem; /* the text lines up with the item's; the padding stays as the tap area */
+}
+/* Rarely wanted, so it doesn't compete with "Read now". */
+.sa-bak__row .sa-bak__quiet {
+  color: var(--color-ink-soft);
 }
 .sa-bak__warn,
 .sa-bak__confirm {

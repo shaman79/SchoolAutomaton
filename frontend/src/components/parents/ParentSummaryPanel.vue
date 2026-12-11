@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The calm parent overview of the period (a ParentSummary), in reading order: time spent learning
- * (the total, its split, and a column per day — per month in the year view), the period at a glance
- * (one compact row of numbers), what was worked on day by day (choosing a column shows only that day
+ * (the total, its split, and a column per day — per month in the year view) with the period's numbers
+ * under it, what was worked on day by day (choosing a column shows only that day
  * or month), tasks (and which are past their due day), level, streak and badges, practised topics
  * judged in words ("confident / mostly / worth practising" — never bare percentages or rankings), the
  * mix-ups met, reviews waiting (only when some are), and how to help (folded away — the same four
@@ -153,7 +153,7 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
     <p v-if="isEmpty" class="sa-card sa-psum__note">{{ t('parents.empty', { n: summary.days }) }}</p>
 
     <template v-else>
-      <!-- Time spent learning: the total, its split, a column per day (month) -->
+      <!-- Time spent learning (the total, its split, a column per day / month), then the period's numbers -->
       <section class="sa-card sa-psum__section" aria-labelledby="sa-psum-time">
         <h3 id="sa-psum-time" class="sa-psum__h3">
           <SaIcon name="clock" :size="18" />
@@ -171,27 +171,25 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
           />
         </template>
         <p v-else class="sa-psum__meta">{{ t('parents.time_none') }}</p>
+        <dl class="sa-psum__stats">
+          <div class="sa-psum__stat">
+            <dt>{{ t('parents.active_days') }}</dt>
+            <dd>{{ t('parents.of_days', { n: summary.active_days, total: summary.days }) }}</dd>
+          </div>
+          <div class="sa-psum__stat">
+            <dt>{{ t('parents.lessons') }}</dt>
+            <dd>{{ summary.lessons }}</dd>
+          </div>
+          <div class="sa-psum__stat">
+            <dt>{{ t('parents.quizzes') }}</dt>
+            <dd>{{ summary.quizzes_completed }}</dd>
+          </div>
+          <div class="sa-psum__stat">
+            <dt>{{ t('parents.answers') }}</dt>
+            <dd>{{ t('parents.answers_of', { n: summary.answers, correct: summary.correct }) }}</dd>
+          </div>
+        </dl>
       </section>
-
-      <!-- The period at a glance: one row of numbers (2 × 2 on a narrow phone) -->
-      <dl class="sa-card sa-psum__stats">
-        <div class="sa-psum__stat">
-          <dt>{{ t('parents.active_days') }}</dt>
-          <dd>{{ t('parents.of_days', { n: summary.active_days, total: summary.days }) }}</dd>
-        </div>
-        <div class="sa-psum__stat">
-          <dt>{{ t('parents.lessons') }}</dt>
-          <dd>{{ summary.lessons }}</dd>
-        </div>
-        <div class="sa-psum__stat">
-          <dt>{{ t('parents.quizzes') }}</dt>
-          <dd>{{ summary.quizzes_completed }}</dd>
-        </div>
-        <div class="sa-psum__stat">
-          <dt>{{ t('parents.answers') }}</dt>
-          <dd>{{ t('parents.answers_value', { n: summary.answers, correct: summary.correct }) }}</dd>
-        </div>
-      </dl>
 
       <!-- What was worked on, day by day (only the chosen day / month once a column is chosen) -->
       <section v-if="summary.activity.length" class="sa-card sa-psum__section" aria-labelledby="sa-psum-activity">
@@ -205,7 +203,7 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
         <div v-for="g in shownDays" :key="g.day" class="sa-psum__day">
           <h4 v-if="summary.bucket === 'month' || !selected" class="sa-psum__h4 sa-psum__day-head">
             <span>{{ g.label }}</span>
-            <span v-if="g.seconds" class="sa-psum__act-time">{{ durationLabel(g.seconds) }}</span>
+            <span v-if="g.seconds && g.entries.length > 1" class="sa-psum__day-time">{{ durationLabel(g.seconds) }}</span>
           </h4>
           <ul class="sa-psum__list">
             <li v-for="(e, i) in g.entries" :key="i" class="sa-psum__act">
@@ -221,7 +219,7 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
         <p v-if="someUntimed" class="sa-psum__meta">{{ t('parents.activity_untimed') }}</p>
         <SaButton
           v-if="!selected && dayGroups.length > dayLimit"
-          variant="ghost"
+          variant="subtle"
           size="sm"
           class="sa-psum__more"
           @click="dayLimit += DAYS_SHOWN"
@@ -249,7 +247,7 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
               </span>
               <SaButton
                 v-if="canAssign && topic.status === 'practice'"
-                variant="ghost"
+                variant="subtle"
                 size="sm"
                 icon="sparkle"
                 class="sa-psum__assign"
@@ -333,15 +331,10 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
         <SaIcon name="trophy" :size="18" />
         {{ t('gamification.badges_progress', { unlocked: badgesEarned.length, total: progress.badges.length }) }}
       </h4>
-      <ul v-if="badgesEarned.length" class="sa-psum__list">
+      <ul v-if="badgesEarned.length" class="sa-psum__badges">
         <li v-for="b in badgesEarned" :key="b.code" class="sa-psum__badge">
-          <span class="sa-psum__topic-text">
-            <span class="sa-psum__topic">{{ b.title }}</span>
-            <span class="sa-psum__meta">
-              {{ t('gamification.badge_earned_on', { date: d(new Date(b.unlocked_at ?? ''), 'day') }) }}
-            </span>
-          </span>
-          <span v-if="isNew(b.unlocked_at)" class="sa-chip sa-psum__new">{{ t('parents.badge_new') }}</span>
+          {{ b.title }}
+          <span v-if="isNew(b.unlocked_at)" class="sa-psum__new">{{ t('parents.badge_new') }}</span>
         </li>
       </ul>
       <p v-else class="sa-psum__meta">{{ t('parents.badges_none') }}</p>
@@ -384,13 +377,14 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
   line-height: 1.5;
   color: var(--color-ink-soft);
 }
-/* One card of numbers: 2 × 2 on a phone, a single row once there is room. */
+/* The period's numbers under the time: 2 × 2 on a phone, a single row once there is room. */
 .sa-psum__stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem 0.75rem;
-  margin: 0;
-  padding: 0.9rem 1rem;
+  gap: 1rem 0.75rem;
+  margin: 0.5rem 0 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--color-line);
 }
 @container sa-psum (min-width: 34rem) {
   .sa-psum__stats {
@@ -411,15 +405,16 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
 }
 .sa-psum__stat dd {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 800;
-  line-height: 1.25;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 .sa-psum__section {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  padding: 1rem 1.1rem;
+  gap: 0.6rem;
+  padding: 1.1rem;
 }
 .sa-psum__section p {
   margin: 0;
@@ -431,15 +426,22 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
   gap: 0.4rem;
   margin: 0;
   font-size: 1.05rem;
-  font-weight: 800;
+  font-weight: 700;
 }
+.sa-psum__h3 :deep(svg) {
+  color: var(--color-ink-soft);
+}
+/* Group and day labels: small and quiet, so the topics and lessons under them carry the weight. */
 .sa-psum__h4 {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  margin: 0.35rem 0 0.25rem;
-  font-size: 0.95rem;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0.3rem;
+  font-size: 0.75rem;
   font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
 }
 /* A quiet accent rail per group; the icon + heading carry the meaning (never colour alone). */
 .sa-psum__group {
@@ -455,7 +457,7 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
 .sa-psum__list {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.6rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -484,19 +486,23 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
 }
 .sa-psum__topic {
   font-weight: 600;
+  line-height: 1.35;
   overflow-wrap: break-word;
 }
 .sa-psum__assign {
   flex: 0 0 auto;
+  margin-left: -0.85rem; /* under the topic on a phone, its text lines up with the topic's */
 }
 .sa-psum__meta {
   font-size: 0.85rem;
+  line-height: 1.45;
   color: var(--color-ink-soft);
 }
 .sa-psum__hero {
-  font-size: 1.75rem;
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 .sa-psum__bar {
   display: flex;
@@ -521,15 +527,19 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
   }
 }
 .sa-psum__day + .sa-psum__day {
-  padding-top: 0.6rem;
+  padding-top: 0.75rem;
   border-top: 1px solid var(--color-line);
 }
 .sa-psum__day-head {
   justify-content: space-between;
   margin-top: 0;
 }
-.sa-psum__act,
-.sa-psum__badge {
+.sa-psum__day-time {
+  text-transform: none;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+.sa-psum__act {
   display: flex;
   align-items: flex-start;
   gap: 0.6rem;
@@ -541,23 +551,47 @@ const isNew = (unlockedAt: string | null) => !!unlockedAt && new Date(unlockedAt
 .sa-psum__act-time {
   flex: 0 0 auto;
   margin-left: auto;
-  font-weight: 600;
+  font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  color: var(--color-ink-soft);
 }
 .sa-psum__more {
   align-self: flex-start;
+  margin-left: -0.85rem; /* the text lines up with the list; the padding stays as the tap area */
 }
 .sa-psum__group[data-status='overdue'] {
   border-left-color: var(--color-coral);
 }
+.sa-psum__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sa-psum__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+/* Earned in the period: a word, not only a colour. */
 .sa-psum__new {
-  flex: 0 0 auto;
-  margin-left: auto;
-  background: color-mix(in srgb, var(--color-sun) 25%, var(--color-surface));
+  padding: 0 0.4rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-sun) 35%, var(--color-surface));
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 .sa-psum__reviews {
-  border: 2px solid color-mix(in srgb, var(--color-sky) 45%, var(--color-line));
+  border-color: color-mix(in srgb, var(--color-sky) 40%, var(--color-line));
+  background: color-mix(in srgb, var(--color-sky) 8%, var(--color-surface));
 }
 .sa-psum__tips {
   padding: 0 1.1rem;

@@ -224,8 +224,8 @@ async function remove(a: Assignment): Promise<void> {
 }
 .sa-alist__name {
   margin: 0;
-  font-weight: 800;
-  line-height: 1.3;
+  font-weight: 600;
+  line-height: 1.35;
   overflow-wrap: break-word;
 }
 .sa-alist__badge {
@@ -244,7 +244,7 @@ async function remove(a: Assignment): Promise<void> {
   align-items: flex-start;
   gap: 0.35rem;
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--color-ink-soft);
 }
