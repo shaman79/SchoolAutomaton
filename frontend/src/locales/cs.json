@@ -665,7 +665,8 @@
     "of_days": "{n} ze {total}",
     "lessons": "Lekce",
     "quizzes": "Dokončené testy",
-    "answers": "Odpovědi",
+    "answers": "Správné odpovědi",
+    "answers_of": "{correct} z {n}",
     "answers_value": "{correct} z {n} správně",
     "topics_title": "Co jde a co procvičit",
     "status": {
@@ -855,7 +856,7 @@
     "settings_hint_other": "Sledujte dítě z tohoto zařízení a zadávejte mu lekce a kvízy.",
     "bakalari": {
       "title": "Bakaláři",
-      "intro": "Propojte školní Bakaláře a z nových domácích úkolů se samy připraví lekce (když úkol ohlašuje test nebo písemku, tak kvíz). Po slabší známce — trojce a horší — se připraví procvičovací kvíz k danému tématu.",
+      "intro": "Propojte školní Bakaláře a z nových domácích úkolů se samy připraví lekce nebo kvízy. Po známce 3 a horší přibude procvičovací kvíz.",
       "connect": "Propojit s Bakaláři",
       "load_error": "Stav Bakalářů se nepodařilo načíst.",
       "school_label": "Škola",
@@ -919,11 +920,12 @@
     },
     "mail": {
       "title": "E-maily",
-      "intro": "Každou neděli večer vám může přijít týdenní přehled e-mailem a když chcete, i krátké shrnutí večer ve dnech, kdy se něco stalo. E-maily nikdy neuvádějí jméno dítěte, jen třídu.",
+      "intro": "Týdenní přehled každou neděli večer, a když chcete, i krátké shrnutí ve dnech s novinkami. Jméno dítěte v e-mailech nikdy není.",
       "address_label": "Váš e-mail",
       "weekly": "Týdenní přehled v neděli",
       "evening": "Shrnutí večer ve dnech s novinkami",
       "add": "Poslat potvrzovací odkaz",
+      "add_another": "Přidat další e-mail",
       "sent": "Na {address} jsme poslali potvrzovací odkaz. E-maily začnou chodit, až ho otevřete.",
       "confirmed": "Zapnuto",
       "waiting": "Čeká na otevření potvrzovacího odkazu",

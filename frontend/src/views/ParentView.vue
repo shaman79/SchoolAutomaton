@@ -5,9 +5,9 @@
  *  - "This device" (when this device has its own learner — most likely the child's): the overview
  *    of its learning, and the parent code that lets a parent follow it from their own phone.
  *  - Each child followed from this phone by their parent code (stores/parent — kept only here, with
- *    the name the parent gives them): their tasks (give one, see where each is), their school's
- *    Bakaláři (homework and weak marks become tasks by themselves; what doesn't can be prepared by
- *    hand in the task form) and their overview.
+ *    the name the parent gives them): their tasks (give one, see where each is), their overview, then
+ *    what is set up once — their school's Bakaláři (homework and weak marks become tasks by themselves;
+ *    what doesn't can be prepared by hand in the task form) and the emails about them.
  *  - "+ Add a child": the steps and the code field (upper case and the dash put in as it is typed;
  *    a pasted link gives its code). A shared link (`/parent?code=…`) adds the child at once (the code
  *    leaves the address bar first); the child's own resume code is recognised and refused with what
@@ -486,7 +486,7 @@ watch(() => parent.period, loadSummary)
           <!-- Tasks: give one, see where each is -->
           <section ref="tasksSection" class="sa-card sa-pview__tasks" aria-labelledby="sa-pview-tasks">
             <div class="sa-pview__bar">
-              <h2 id="sa-pview-tasks" class="sa-pview__h2">{{ t('parent.tasks_title') }}</h2>
+              <h2 id="sa-pview-tasks" class="sa-pview__h2"><SaIcon name="check" :size="20" /> {{ t('parent.tasks_title') }}</h2>
               <SaButton v-if="!composerOpen" variant="primary" size="sm" icon="sparkle" @click="openComposer()">
                 {{ t('parent.give') }}
               </SaButton>
@@ -514,23 +514,10 @@ watch(() => parent.period, loadSummary)
             <p v-else-if="!composerOpen" class="sa-pview__muted">{{ t('parent.tasks_empty') }}</p>
           </section>
 
-          <!-- The school's Bakaláři: homework and weak marks become tasks by themselves -->
-          <BakalariCard
-            :key="child.id"
-            ref="bakalariCard"
-            :code="child.code"
-            @synced="onBakalariSynced"
-            @prepare="onPrepare"
-            @revoked="markRevoked"
-          />
-
-          <!-- Emails about the child: a weekly overview, a note on evenings with news -->
-          <ParentMailCard :key="`mail-${child.id}`" :code="child.code" @revoked="markRevoked" />
-
-          <!-- The overview, for the period chosen right here -->
+          <!-- The overview, for the period chosen right here; what is set up once (Bakaláři, emails) comes after -->
           <section class="sa-pview__overview" aria-labelledby="sa-pview-overview">
             <div class="sa-pview__bar">
-              <h2 id="sa-pview-overview" class="sa-pview__h2">{{ t('parent.overview') }}</h2>
+              <h2 id="sa-pview-overview" class="sa-pview__h2"><SaIcon name="star" :size="20" /> {{ t('parent.overview') }}</h2>
               <PeriodSwitch v-model="days" />
             </div>
             <ParentSummaryPanel
@@ -543,6 +530,19 @@ watch(() => parent.period, loadSummary)
               @assign="onAssignTopic"
             />
           </section>
+
+          <!-- The school's Bakaláři: homework and weak marks become tasks by themselves -->
+          <BakalariCard
+            :key="child.id"
+            ref="bakalariCard"
+            :code="child.code"
+            @synced="onBakalariSynced"
+            @prepare="onPrepare"
+            @revoked="markRevoked"
+          />
+
+          <!-- Emails about the child: a weekly overview, a note on evenings with news -->
+          <ParentMailCard :key="`mail-${child.id}`" :code="child.code" @revoked="markRevoked" />
         </template>
       </template>
     </template>
@@ -567,7 +567,7 @@ watch(() => parent.period, loadSummary)
       </div>
       <section v-else class="sa-pview__overview" aria-labelledby="sa-pview-overview">
         <div class="sa-pview__bar">
-          <h2 id="sa-pview-overview" class="sa-pview__h2">{{ t('parent.overview') }}</h2>
+          <h2 id="sa-pview-overview" class="sa-pview__h2"><SaIcon name="star" :size="20" /> {{ t('parent.overview') }}</h2>
           <PeriodSwitch v-model="days" />
         </div>
         <ParentSummaryPanel
@@ -630,7 +630,7 @@ watch(() => parent.period, loadSummary)
 .sa-pview {
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: 1.5rem;
   padding: 1.25rem 0 2rem;
 }
 .sa-pview__tabs {
@@ -669,13 +669,15 @@ watch(() => parent.period, loadSummary)
 }
 .sa-pview__eyebrow {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--color-primary);
 }
 .sa-pview__name {
   margin: 0.1rem 0 0;
-  font-size: 1.6rem;
+  font-size: 1.75rem;
   font-weight: 800;
   line-height: 1.15;
   overflow-wrap: break-word; /* a long name wraps between words, never "Anič|ka" */
@@ -702,13 +704,18 @@ watch(() => parent.period, loadSummary)
   gap: 0.75rem;
   margin-top: 0.35rem;
 }
+/* One section heading style for the whole page (the cards in components/parents use the same). */
 .sa-pview__h2 {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   margin: 0;
   font-size: 1.2rem;
-  font-weight: 800;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.sa-pview__h2 :deep(svg) {
+  color: var(--color-primary);
 }
 /* Heading + its action (or the period switch) on one line when they fit; the control wraps below. */
 .sa-pview__bar {
