@@ -97,6 +97,12 @@ _ADDITIVE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     # Tasks prepared from the school's Bakaláři: where from, and the homework's due day.
     ("assignments", "origin", "ALTER TABLE assignments ADD COLUMN origin VARCHAR(12)"),
     ("assignments", "due_on", "ALTER TABLE assignments ADD COLUMN due_on DATE"),
+    # Which school system a connection is to (existing ones: Bakaláři).
+    (
+        "bakalari_links",
+        "system",
+        "ALTER TABLE bakalari_links ADD COLUMN system VARCHAR(12) NOT NULL DEFAULT 'bakalari'",
+    ),
 )
 
 # Before the unique (attempt, item) answer index can be built on a database that predates it, drop

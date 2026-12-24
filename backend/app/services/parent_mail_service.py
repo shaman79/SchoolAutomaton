@@ -66,7 +66,7 @@ _WORDS: dict[str, dict[str, str]] = {
         "and": " and ",
         "what_weekly": "a weekly overview on Sundays",
         "what_evening": "a short note on evenings when something happened",
-        "what_bakalari": "a message when Bakaláři needs you to sign in again",
+        "what_bakalari": "a message when the school's system (Bakaláři, Edookit) needs you to sign in again",
         "confirm_subject": "{app}: confirm your email address",
         "confirm_heading": "Confirm your email address",
         "confirm_asked": "Someone (probably you) asked {app} to send emails about a child they follow{cls} to "
@@ -108,6 +108,7 @@ _WORDS: dict[str, dict[str, str]] = {
         "new": "New from school",
         "homework_due": "homework, due {day}",
         "homework": "homework",
+        "exam": "school test on {day}",
         "mark": "practice after a mark",
         "due": "Due tomorrow, not done yet",
         "ready": "not started",
@@ -125,12 +126,18 @@ _WORDS: dict[str, dict[str, str]] = {
         "you sign in again, new homework and marks don't become tasks.",
         "bakalari_how": "Open {app} on your phone, choose the child, and sign in again on the Bakaláři card.",
         "bakalari_footer": "You get this because you asked {app} for emails about a child you follow.",
+        "edookit_subject": "{app}: Edookit needs you to sign in again",
+        "edookit_heading": "Edookit needs you to sign in again",
+        "edookit_why": "The Edookit sign-in {app} used for your child{cls} has ended; that happens about once "
+        "a month. Until you sign in again, new homework, tests and marks don't become tasks.",
+        "edookit_how": "Open {app} on your phone, choose the child, and sign in again on the Edookit card.",
+        "edookit_footer": "You get this because you asked {app} for emails about a child you follow.",
     },
     "cs": {
         "and": " a ",
         "what_weekly": "týdenní přehled v neděli",
         "what_evening": "krátké shrnutí večer ve dnech, kdy se něco stalo",
-        "what_bakalari": "zprávu, když bude potřeba se znovu přihlásit do Bakalářů",
+        "what_bakalari": "zprávu, když bude potřeba se znovu přihlásit do Bakalářů nebo Edookitu",
         "confirm_subject": "{app}: potvrďte svůj e-mail",
         "confirm_heading": "Potvrďte svůj e-mail",
         "confirm_asked": "Někdo (nejspíš vy) požádal {app}, aby na tuto adresu posílal e-maily o dítěti, které "
@@ -173,8 +180,9 @@ _WORDS: dict[str, dict[str, str]] = {
         "new": "Nové ze školy",
         "homework_due": "domácí úkol, do {day}",
         "homework": "domácí úkol",
+        "exam": "písemka nebo zkoušení, {day}",
         "mark": "procvičení po známce",
-        "due": "Zítra odevzdat, ještě není hotové",
+        "due": "Na zítra, ještě není hotové",
         "ready": "ještě nezačato",
         "started": "rozpracováno",
         "preparing": "připravuje se",
@@ -190,6 +198,13 @@ _WORDS: dict[str, dict[str, str]] = {
         "se znovu nepřihlásíte, nové domácí úkoly a známky se nestanou úkoly.",
         "bakalari_how": "Otevřete {app} v telefonu, vyberte dítě a na kartě Bakaláři se přihlaste znovu.",
         "bakalari_footer": "Tento e-mail přišel, protože jste si v aplikaci {app} zapnuli e-maily o dítěti, které "
+        "sledujete.",
+        "edookit_subject": "{app}: přihlaste se znovu do Edookitu",
+        "edookit_heading": "Přihlaste se znovu do Edookitu",
+        "edookit_why": "Přihlášení do Edookitu, které {app} používal pro vaše dítě{cls}, skončilo; stává se to "
+        "zhruba jednou za měsíc. Dokud se znovu nepřihlásíte, nové domácí úkoly, písemky a známky se nestanou úkoly.",
+        "edookit_how": "Otevřete {app} v telefonu, vyberte dítě a na kartě Edookit se přihlaste znovu.",
+        "edookit_footer": "Tento e-mail přišel, protože jste si v aplikaci {app} zapnuli e-maily o dítěti, které "
         "sledujete.",
     },
 }
@@ -379,7 +394,7 @@ async def _send(address: str, mail: Mail, what: str) -> bool:
 
 
 def _parent_mail(row: ParentMail, words: _Words, key: str, **parts) -> Mail:
-    """The weekly / evening / Bakaláři email: the button opens the parent's page, the footer stops them."""
+    """The weekly / evening / "sign in again" email: the button opens the parent's page, the footer stops them."""
     return Mail(
         subject=words(f"{key}_subject"),
         heading=words(f"{key}_heading"),
@@ -478,6 +493,8 @@ def _evening(row: ParentMail, tasks: list[AssignmentOut], today: date, words: _W
     def where_from(task: AssignmentOut) -> str:
         if task.origin == "mark":
             return words("mark")
+        if task.origin == "exam" and task.due_on:
+            return words("exam", day=words.day(task.due_on))
         return words("homework_due", day=words.day(task.due_on)) if task.due_on else words("homework")
 
     tables = [
@@ -568,8 +585,9 @@ async def run_periodic() -> None:
         await asyncio.sleep(_TICK_S)
 
 
-async def bakalari_login_needed(profile_id: int) -> None:
-    """The school stopped accepting the learner's Bakaláři sign-in: tell every confirmed address."""
+async def bakalari_login_needed(profile_id: int, system: str = "bakalari") -> None:
+    """The school's system (bakalari | edookit) stopped accepting the learner's sign-in: tell every
+    confirmed address."""
     async with SessionLocal() as db:
         child = await db.get(Profile, profile_id)
         if child is None:
@@ -585,8 +603,8 @@ async def bakalari_login_needed(profile_id: int) -> None:
         mail = _parent_mail(
             row,
             words,
-            "bakalari",
-            paragraphs=[words("bakalari_why"), words("bakalari_how")],
+            system,
+            paragraphs=[words(f"{system}_why"), words(f"{system}_how")],
             button=(words("open_app"), f"{settings.public_url}/parent"),
         )
-        await _send(row.address, mail, "Bakaláři")
+        await _send(row.address, mail, "Edookit" if system == "edookit" else "Bakaláři")

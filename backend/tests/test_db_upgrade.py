@@ -80,3 +80,24 @@ async def test_an_index_that_cannot_be_built_does_not_stop_the_app(tmp_path, cap
             assert "uq_answer_attempt_item" in await _indexes(conn)  # the others still built
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_a_connection_from_before_edookit_stays_a_bakalari_one(tmp_path):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'one-system.db'}")
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+            await conn.execute(text("ALTER TABLE bakalari_links DROP COLUMN system"))
+            await conn.execute(
+                text(
+                    "INSERT INTO bakalari_links (profile_id, school_url, token_encrypted, status, created_at) "
+                    "VALUES (1, 'https://bakalari.zs-example.cz', 'x', 'ok', '2026-12-01 10:00:00')"
+                )
+            )
+        async with engine.begin() as conn:
+            await _ensure_sqlite_columns(conn)
+        async with engine.begin() as conn:
+            assert (await conn.execute(text("SELECT system FROM bakalari_links"))).scalars().all() == ["bakalari"]
+    finally:
+        await engine.dispose()

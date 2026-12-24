@@ -115,6 +115,23 @@ describe('dueLabel', () => {
   })
 })
 
+describe('examLabel', () => {
+  afterEach(() => setLocale('en'))
+
+  it('says when a test takes place — and nothing once it is over', async () => {
+    const { examLabel } = await import('@/lib/format')
+    const now = new Date(2026, 10, 25, 21, 0) // Wednesday evening
+    expect(examLabel('2026-11-24', now)).toBe('')
+    expect(examLabel('2026-11-25', now)).toBe('today')
+    expect(examLabel('2026-11-26', now)).toBe('tomorrow')
+    expect(examLabel('2026-11-27', now)).toBe('on Friday')
+    setLocale('cs')
+    expect(examLabel('2026-11-30', now)).toBe('v pondělí')
+    expect(examLabel('2026-12-03', now)).toBe('3. 12.')
+    expect(examLabel(null, now)).toBe('')
+  })
+})
+
 describe('displayTitle', () => {
   it('drops a bracketed note that only restates the title, and capitalizes it', () => {
     expect(displayTitle('zlomky na obrázcích (vysvětlení zlomků pomocí obrázků)')).toBe(

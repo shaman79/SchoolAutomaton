@@ -7,8 +7,8 @@
  * tapping does ("Continue" / "Start" / "Getting ready…"). A ready task opens the lesson/quiz; one
  * still being prepared — or that couldn't be — goes through the loading screen, which waits for it or
  * tries again. Started ones come first, then in the order given. Three rows show; the rest fold away,
- * so the box for something new stays in reach. Homework prepared from the school's Bakaláři says
- * when it is due.
+ * so the box for something new stays in reach. Homework and tests from the child's school say when
+ * they are due.
  * A lesson task can be marked finished (✓, then "Yes" — a slip of the finger must not hide a task):
  * the learner knows it already or did it on paper. A test can't: it is done by doing it, and only a
  * parent can take it off the list. Emits `finished` with the task's id once the server has it.
@@ -21,7 +21,7 @@ import SaIcon from '@/components/common/SaIcon.vue'
 import { toast } from '@/components/common/useToasts'
 import { api } from '@/lib/api'
 import { friendlyErrorKey } from '@/lib/errors'
-import { displayTitle, dueLabel, progressLabel, subjectLabel } from '@/lib/format'
+import { displayTitle, dueLabel, examLabel, progressLabel, subjectLabel } from '@/lib/format'
 import type { Assignment, Mode, SessionProgress } from '@/types/session'
 
 const props = defineProps<{ tasks: Assignment[] }>()
@@ -37,7 +37,7 @@ interface Row {
   title: string
   mode: Mode
   subject: string | null
-  /** Homework from the school's Bakaláři: "Homework due Friday". */
+  /** From the child's school: "Homework due Friday", "Test on Friday". */
   due: string
   progress: SessionProgress | null
   kind: 'continue' | 'start' | 'preparing' | 'failed'
@@ -46,6 +46,12 @@ interface Row {
 
 function open(mode: Mode, sessionId: string) {
   return { name: mode === 'test' ? 'test' : 'lesson', params: { sessionId } }
+}
+
+function dueText(a: Assignment): string {
+  if (a.origin === 'homework' && a.due_on) return t('tasks.homework_due', { when: dueLabel(a.due_on) })
+  const when = a.origin === 'exam' ? examLabel(a.due_on) : ''
+  return when && t('tasks.exam_due', { when })
 }
 
 const rows = computed<Row[]>(() => {
@@ -59,7 +65,7 @@ const rows = computed<Row[]>(() => {
       title: displayTitle(a.title) || t('history.untitled'),
       mode: a.mode,
       subject: a.subject,
-      due: a.origin === 'homework' && a.due_on ? t('tasks.homework_due', { when: dueLabel(a.due_on) }) : '',
+      due: dueText(a),
       progress: null,
     }
     if (a.status === 'started') {

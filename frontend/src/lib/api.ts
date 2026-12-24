@@ -30,6 +30,7 @@ import type {
   Quiz,
   QuizReview,
   RequestStatus,
+  SchoolSystem,
   SiteInfo,
   StudyKind,
 } from '@/types/session'
@@ -275,11 +276,16 @@ export const api = {
     request<Assignment>(`/parent/assignments/${id}/retry`, { method: 'POST', body: {}, parentCode: code }),
   parentRemoveAssignment: (code: string, id: number) =>
     request<void>(`/parent/assignments/${id}`, { method: 'DELETE', parentCode: code }),
-  /** The child's school Bakaláři: new homework and weak marks become tasks by themselves. */
+  /** The child's school system (Bakaláři or Edookit): new homework, tests and weak marks become tasks by
+   *  themselves. */
   parentBakalari: (code: string) => request<BakalariStatus>('/parent/bakalari', { parentCode: code }),
   /** Sign in once (the password is used for that sign-in only and never stored); reading starts at once.
-   *  400 `bakalari_login_failed` / `bakalari_bad_address`, 502 `bakalari_unreachable`. */
-  parentBakalariConnect: (code: string, body: { school_url: string; username: string; password: string }) =>
+   *  400 `bakalari_login_failed` / `bakalari_extra_step` (the account wants a second factor) /
+   *  `bakalari_bad_address`, 502 `bakalari_unreachable`. */
+  parentBakalariConnect: (
+    code: string,
+    body: { system: SchoolSystem; school_url: string; username: string; password: string },
+  ) =>
     request<BakalariStatus>('/parent/bakalari', { method: 'POST', body, parentCode: code }),
   parentBakalariSync: (code: string) =>
     request<BakalariStatus>('/parent/bakalari/sync', { method: 'POST', body: {}, parentCode: code }),

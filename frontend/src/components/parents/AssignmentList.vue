@@ -16,7 +16,7 @@ import { toast } from '@/components/common/useToasts'
 import { api } from '@/lib/api'
 import { ApiError } from '@/lib/apiError'
 import { parentErrorKey } from '@/lib/errors'
-import { dayLabel, displayTitle, dueLabel, progressLabel } from '@/lib/format'
+import { dayLabel, displayTitle, dueLabel, examLabel, progressLabel } from '@/lib/format'
 import type { Assignment, AssignmentStatus } from '@/types/session'
 
 const props = defineProps<{ code: string; tasks: Assignment[] }>()
@@ -66,11 +66,15 @@ function statusText(a: Assignment): string {
   }
 }
 
-/** A task prepared from the school's Bakaläři: "From Bakaláři · homework due Friday". */
+/** A task prepared from the child's school: "From school · homework due Friday". */
 function originText(a: Assignment): string {
   if (a.origin === 'homework') {
     const when = dueLabel(a.due_on)
     return when ? t('parent.bakalari.from_homework_due', { when }) : t('parent.bakalari.from_homework')
+  }
+  if (a.origin === 'exam') {
+    const when = examLabel(a.due_on)
+    return when ? t('parent.bakalari.from_exam_due', { when }) : t('parent.bakalari.from_exam')
   }
   return a.origin === 'mark' ? t('parent.bakalari.from_mark') : ''
 }

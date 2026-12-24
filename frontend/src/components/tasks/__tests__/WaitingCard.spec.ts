@@ -51,6 +51,23 @@ it('one tap each, the right way for where it is; started ones first', () => {
   expect(w.text()).toContain(t('tasks.more', { n: 1 }))
 })
 
+it('says when homework is due and when a test at school is', () => {
+  vi.useFakeTimers({ now: new Date(2026, 10, 25, 21, 0), toFake: ['Date'] }) // Wednesday
+  try {
+    const w = render([
+      task(1, { origin: 'homework', due_on: '2026-11-27' }),
+      task(2, { origin: 'exam', due_on: '2026-11-27' }),
+      task(3, { origin: 'exam', due_on: '2026-11-24' }),
+    ])
+    const [homework, exam, over] = w.findAll('a').map((a) => a.text())
+    expect(homework).toContain('Homework due Friday')
+    expect(exam).toContain('Test on Friday')
+    expect(over).not.toContain('Test on')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('shows a tidy title', () => {
   const w = render([task(1, { title: 'zlomky na obrázcích (vysvětlení zlomků pomocí obrázků)' })])
   expect(w.find('a').text()).toContain('Zlomky na obrázcích')

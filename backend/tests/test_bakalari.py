@@ -17,6 +17,7 @@ from app.core.security import decrypt_secret
 from app.db.base import utcnow
 from app.db.session import SessionLocal
 from app.integrations import bakalari
+from app.integrations.school import is_weak
 from app.models import Assignment, BakalariItem, BakalariLink, LearningRequest, ParentMail, Profile
 from app.schemas.enums import GradeBand, Mode, Subject
 from app.schemas.intent import ClarifyDecision, ProceedDecision, RefuseDecision, StructuredIntent
@@ -293,14 +294,14 @@ def test_homework_and_marks_are_read_leniently():
 def test_which_marks_are_weak(mark, weak):
     m = bakalari.Mark(id="x", subject="M", caption="c", theme="", type_note="", text=mark,
                       marked_on=None, is_points=False, max_points=None)
-    assert bakalari.is_weak(m) is weak
+    assert is_weak(m) is weak
 
 
 @pytest.mark.parametrize(("got", "of", "weak"), [("41", 50, False), ("30", 50, True), ("x", 50, False)])
 def test_points_are_weak_under_three_quarters(got, of, weak):
     m = bakalari.Mark(id="x", subject="M", caption="c", theme="", type_note="", text=got,
                       marked_on=None, is_points=True, max_points=of)
-    assert bakalari.is_weak(m) is weak
+    assert is_weak(m) is weak
 
 
 async def test_finding_a_school_by_town(monkeypatch):
@@ -329,7 +330,8 @@ async def test_connecting_keeps_only_the_refresh_token(client, school, sanitizer
     code, pid = await _connected(client, school)
     r = await client.get(f"{API}/parent/bakalari", headers=_parent(code))
     body = r.json()
-    assert body["connected"] and body["state"] == "ok" and body["school"] == "bakalari.zs-example.cz"
+    assert body["connected"] and body["system"] == "bakalari"
+    assert body["state"] == "ok" and body["school"] == "bakalari.zs-example.cz"
     async with SessionLocal() as db:
         link = await db.scalar(select(BakalariLink).where(BakalariLink.profile_id == pid))
         assert link.school_url == SCHOOL
@@ -531,7 +533,7 @@ async def test_disconnecting_forgets_the_sign_in(client, school, sanitizer, gene
     r = await client.delete(f"{API}/parent/bakalari", headers=_parent(code))
     assert r.status_code == 204
     assert (await client.get(f"{API}/parent/bakalari", headers=_parent(code))).json() == {
-        "connected": False, "school": None, "school_url": None, "state": None, "syncing": False, "last_ok_at": None,
+        "connected": False, "system": None, "school": None, "school_url": None, "state": None, "syncing": False, "last_ok_at": None,
         "prepared": 0, "waiting": None,
     }
     assert (await client.post(f"{API}/parent/bakalari/sync", headers=_parent(code))).status_code == 404

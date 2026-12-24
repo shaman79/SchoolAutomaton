@@ -176,7 +176,7 @@ class ActivityEntry(AppModel):
     correct: int = 0
     result: AssignmentResult | None = None  # a test finished that day
     progress: SessionProgress | None = None  # where the learner is in it now
-    task: Literal["parent", "homework", "mark"] | None = None  # given as a task, and by whom
+    task: Literal["parent", "homework", "exam", "mark"] | None = None  # given as a task, and by whom
 
 
 class TaskStats(AppModel):

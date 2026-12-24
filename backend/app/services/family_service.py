@@ -121,7 +121,7 @@ async def add_assignment(
     origin: str | None = None,
     due_on: date | None = None,
 ) -> Assignment:
-    """``origin``/``due_on``: a task prepared from the school's Bakaláři (services/bakalari_service)."""
+    """``origin``/``due_on``: a task prepared from the school's system (services/bakalari_service)."""
     row = Assignment(
         profile_id=profile.id,
         request_id=request_id,
@@ -243,7 +243,7 @@ async def _views(
                 lesson_id=lr.lesson_id if lr is not None else None,
                 progress=progress,
                 result=result,
-                origin=a.origin if a.origin in ("homework", "mark") else None,
+                origin=a.origin if a.origin in ("homework", "exam", "mark") else None,
                 due_on=a.due_on,
             )
         )
