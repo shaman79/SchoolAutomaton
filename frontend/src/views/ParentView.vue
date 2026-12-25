@@ -6,7 +6,7 @@
  *    of its learning, and the parent code that lets a parent follow it from their own phone.
  *  - Each child followed from this phone by their parent code (stores/parent — kept only here, with
  *    the name the parent gives them): their tasks (give one, see where each is), their overview, then
- *    what is set up once — their school's Bakaláři (homework and weak marks become tasks by themselves;
+ *    what is set up once — their school's Bakaláři or Edookit (homework and weak marks become tasks by themselves;
  *    what doesn't can be prepared by hand in the task form) and the emails about them.
  *  - "+ Add a child": the steps and the code field (upper case and the dash put in as it is typed;
  *    a pasted link gives its code). A shared link (`/parent?code=…`) adds the child at once (the code
@@ -295,7 +295,7 @@ async function refreshTasks(): Promise<void> {
 }
 onBeforeUnmount(stopPoll)
 
-/** The school's Bakaláři was just read: new tasks may be there (and being prepared). */
+/** The school's system was just read: new tasks may be there (and being prepared). */
 function onBakalariSynced(): void {
   pollUntil = Date.now() + TASK_POLL_FOR_MS
   void refreshTasks()
@@ -514,7 +514,7 @@ watch(() => parent.period, loadSummary)
             <p v-else-if="!composerOpen" class="sa-pview__muted">{{ t('parent.tasks_empty') }}</p>
           </section>
 
-          <!-- The overview, for the period chosen right here; what is set up once (Bakaláři, emails) comes after -->
+          <!-- The overview, for the period chosen right here; what is set up once (the school, emails) comes after -->
           <section class="sa-pview__overview" aria-labelledby="sa-pview-overview">
             <div class="sa-pview__bar">
               <h2 id="sa-pview-overview" class="sa-pview__h2"><SaIcon name="star" :size="20" /> {{ t('parent.overview') }}</h2>
@@ -531,7 +531,7 @@ watch(() => parent.period, loadSummary)
             />
           </section>
 
-          <!-- The school's Bakaláři: homework and weak marks become tasks by themselves -->
+          <!-- The school's Bakaláři or Edookit: homework and weak marks become tasks by themselves -->
           <BakalariCard
             :key="child.id"
             ref="bakalariCard"

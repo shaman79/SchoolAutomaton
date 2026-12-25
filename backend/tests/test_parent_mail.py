@@ -172,7 +172,7 @@ async def test_the_evening_note_tells_each_news_once_and_stays_quiet_without_any
     ((to, mail),) = outbox
     assert to == ADDRESS and mail.heading == "Dnešní novinky"
     assert {table.title: table.rows for table in mail.tables} == {
-        "Zítra odevzdat, ještě není hotové": [("Násobilka 7", "ještě nezačato")],
+        "Na zítra, ještě není hotové": [("Násobilka 7", "ještě nezačato")],
         "Hotovo": [("Násobilka 7 – test", "1 z 2 správně")],
         "Nové ze školy": [("Násobilka 7 – test", "procvičení po známce")],
         "Nepodařilo se připravit": [("Násobilka 7", "zkuste to znovu v aplikaci")],

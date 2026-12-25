@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * The child's school Bakaláři, on the parent's device: once connected, new homework becomes a lesson
- * by itself (a test when it announces one) and a weak mark a practice quiz — tasks like the ones the
- * parent gives, every few hours or on "Read now".
+ * The child's school system — Bakaláři or Edookit — on the parent's device: once connected, new
+ * homework becomes a lesson by itself (a test when it announces one) and a weak mark a practice quiz —
+ * tasks like the ones the parent gives, every few hours or on "Read now".
  *
- *  - Not connected: what it does, then a form — find the school by town (Bakaláři's directory) or
- *    type its address, sign in. The password is sent for that one sign-in and never kept here.
+ *  - Not connected: what it does, then a form for the one the school uses — Bakaláři: find the school by
+ *    town (its directory) or type its address; Edookit: type its address — and sign in. The password is
+ *    sent for that one sign-in and never kept here.
  *  - Connected: the school, when it was last read (or that it is being read now), how many tasks it
  *    prepared lately; what was read but is NOT a task, with why, and "Prepare" (`prepare` — the view
  *    opens the task form with it); "Read now"; "Disconnect" (asks first, inline).
@@ -25,9 +26,9 @@ import { toast } from '@/components/common/useToasts'
 import { api } from '@/lib/api'
 import { ApiError } from '@/lib/apiError'
 import { parentErrorKey } from '@/lib/errors'
-import { dayLabel, dueLabel } from '@/lib/format'
+import { dayLabel, dueLabel, examLabel } from '@/lib/format'
 import { i18n } from '@/i18n'
-import type { BakalariHold, BakalariSchool, BakalariStatus, BakalariWaiting } from '@/types/session'
+import type { BakalariHold, BakalariSchool, BakalariStatus, BakalariWaiting, SchoolSystem } from '@/types/session'
 
 const props = defineProps<{ code: string }>()
 const emit = defineEmits<{
@@ -36,7 +37,7 @@ const emit = defineEmits<{
   (e: 'revoked'): void
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const uid = Math.random().toString(36).slice(2, 8)
 
 /** While homework is being read, the status is re-read this often, for at most POLL_FOR_MS. */
@@ -46,6 +47,19 @@ const POLL_FOR_MS = 5 * 60_000
 const status = ref<BakalariStatus | null>(null)
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 
+/** The system the card speaks about: the connected one, or the one being signed in to. */
+const system = ref<SchoolSystem>('bakalari')
+/** A text of this card: Edookit's own wording where it has one, else the shared one. */
+function tx(key: string, params: Record<string, unknown> = {}): string {
+  const own = `parent.edookit.${key}`
+  return t(system.value === 'edookit' && te(own) ? own : `parent.bakalari.${key}`, params)
+}
+
+function show(s: BakalariStatus): void {
+  status.value = s
+  if (s.system) system.value = s.system
+}
+
 function isRevoked(e: unknown): boolean {
   return e instanceof ApiError && e.status === 401
 }
@@ -53,10 +67,11 @@ function isRevoked(e: unknown): boolean {
 async function load(): Promise<void> {
   state.value = 'loading'
   try {
-    status.value = await api.parentBakalari(props.code)
+    const s = await api.parentBakalari(props.code)
+    show(s)
     state.value = 'ready'
-    if (status.value.syncing) schedulePoll(true)
-    else if (status.value.connected && status.value.state === 'ok' && status.value.waiting === null) void readAgain()
+    if (s.syncing) schedulePoll(true)
+    else if (s.connected && s.state === 'ok' && s.waiting === null) void readAgain()
   } catch (e) {
     if (isRevoked(e)) emit('revoked')
     state.value = 'failed'
@@ -67,7 +82,7 @@ onMounted(load)
 /** Nothing known since the server restarted: read, quietly (it also happens by itself later). */
 async function readAgain(): Promise<void> {
   try {
-    status.value = await api.parentBakalariSync(props.code)
+    show(await api.parentBakalariSync(props.code))
     schedulePoll(true)
   } catch {
     // The card stays as it is; "Read now" says what is wrong.
@@ -77,7 +92,7 @@ async function readAgain(): Promise<void> {
 /** One of the items was just prepared by hand (or turned out to be): show what is left. */
 async function refresh(): Promise<void> {
   try {
-    status.value = await api.parentBakalari(props.code)
+    show(await api.parentBakalari(props.code))
   } catch (e) {
     if (isRevoked(e)) emit('revoked')
   }
@@ -101,7 +116,7 @@ async function poll(): Promise<void> {
   try {
     const s = await api.parentBakalari(props.code)
     const finished = status.value?.syncing && !s.syncing
-    status.value = s
+    show(s)
     if (finished) emit('synced')
   } catch (e) {
     if (isRevoked(e)) {
@@ -132,10 +147,19 @@ const userField = ref<HTMLInputElement | null>(null)
 const relogin = computed(() => status.value?.state === 'login_needed')
 const hasSchool = computed(() => !!schoolUrl.value.trim())
 
-async function openForm(): Promise<void> {
+async function openForm(kind: SchoolSystem = system.value): Promise<void> {
+  if (kind !== system.value) {
+    // The other system's school and name mean nothing here.
+    schoolUrl.value = ''
+    schoolName.value = ''
+    username.value = ''
+    manual.value = false
+    system.value = kind
+  }
   formOpen.value = true
   error.value = null
   password.value = ''
+  if (kind === 'edookit') manual.value = !relogin.value // it has no list of schools to search
   if (relogin.value && status.value?.school_url) {
     schoolUrl.value = status.value.school_url
     schoolName.value = status.value.school ?? ''
@@ -180,14 +204,16 @@ async function pick(s: BakalariSchool): Promise<void> {
 async function changeSchool(): Promise<void> {
   schoolUrl.value = ''
   schoolName.value = ''
+  if (system.value === 'edookit') manual.value = true
   await nextTick()
   firstField.value?.focus()
 }
 
 const ERRORS: Record<string, string> = {
-  bakalari_login_failed: 'parent.bakalari.err.login_failed',
-  bakalari_bad_address: 'parent.bakalari.err.bad_address',
-  bakalari_unreachable: 'parent.bakalari.err.unreachable',
+  bakalari_login_failed: 'err.login_failed',
+  bakalari_extra_step: 'err.extra_step',
+  bakalari_bad_address: 'err.bad_address',
+  bakalari_unreachable: 'err.unreachable',
 }
 
 async function connect(): Promise<void> {
@@ -195,18 +221,19 @@ async function connect(): Promise<void> {
   busy.value = true
   error.value = null
   try {
-    status.value = await api.parentBakalariConnect(props.code, {
+    show(await api.parentBakalariConnect(props.code, {
+      system: system.value,
       school_url: schoolUrl.value.trim(),
       username: username.value.trim(),
       password: password.value,
-    })
+    }))
     closeForm()
-    toast.success(t('parent.bakalari.connected_toast'))
+    toast.success(tx('connected_toast'))
     schedulePoll(true)
   } catch (e) {
     password.value = ''
     if (isRevoked(e)) emit('revoked')
-    else if (e instanceof ApiError && typeof e.detail === 'string' && ERRORS[e.detail]) error.value = t(ERRORS[e.detail])
+    else if (e instanceof ApiError && typeof e.detail === 'string' && ERRORS[e.detail]) error.value = tx(ERRORS[e.detail])
     else error.value = t(parentErrorKey(e))
   } finally {
     busy.value = false
@@ -221,7 +248,7 @@ async function syncNow(): Promise<void> {
   if (syncBusy.value) return
   syncBusy.value = true
   try {
-    status.value = await api.parentBakalariSync(props.code)
+    show(await api.parentBakalariSync(props.code))
     schedulePoll(true)
   } catch (e) {
     if (isRevoked(e)) emit('revoked')
@@ -238,8 +265,8 @@ async function disconnect(): Promise<void> {
     await api.parentBakalariDisconnect(props.code)
     stopPoll()
     confirmOff.value = false
-    status.value = { ...(status.value as BakalariStatus), connected: false, state: null, syncing: false }
-    toast.info(t('parent.bakalari.disconnected'))
+    status.value = { ...(status.value as BakalariStatus), connected: false, system: null, state: null, syncing: false }
+    toast.info(tx('disconnected'))
   } catch (e) {
     if (isRevoked(e)) emit('revoked')
     else toast.error(t(parentErrorKey(e)))
@@ -260,13 +287,25 @@ const HOLD_ICON: Record<BakalariHold, IconName> = {
   budget: 'clock',
   vague: 'hint',
   unsuitable: 'hint',
+  other_class: 'users',
   done: 'check',
 }
-/** "Fyzika · na pátek" / "Český jazyk · slabší známka" */
+/** "Fyzika · na pátek" / "Fyzika · písemka v pátek" / "Český jazyk · slabší známka" */
 function itemTitle(w: BakalariWaiting): string {
-  const when = w.kind === 'mark' ? t('parent.bakalari.item_mark') : dueLabel(w.due_on)
+  const when =
+    w.kind === 'mark'
+      ? t('parent.bakalari.item_mark')
+      : w.kind === 'exam'
+        ? t('parent.bakalari.item_exam', { when: examLabel(w.due_on) }).trim()
+        : dueLabel(w.due_on)
   return [w.subject || t('parent.bakalari.item_no_subject'), when].filter(Boolean).join(' · ')
 }
+
+/** Nothing connected or being connected: the card stands for either system. */
+const title = computed(() => {
+  const named = formOpen.value || status.value?.connected
+  return named ? tx('title') : t('parent.bakalari.title_choose')
+})
 
 const lastRead = computed(() => {
   const at = status.value?.last_ok_at
@@ -279,7 +318,7 @@ const lastRead = computed(() => {
 
 <template>
   <section class="sa-card sa-bak" :aria-labelledby="`sa-bak-${uid}`" :aria-busy="state === 'loading'">
-    <h2 :id="`sa-bak-${uid}`" class="sa-bak__h2"><SaIcon name="books" :size="20" /> {{ t('parent.bakalari.title') }}</h2>
+    <h2 :id="`sa-bak-${uid}`" class="sa-bak__h2"><SaIcon name="books" :size="20" /> {{ title }}</h2>
 
     <p v-if="state === 'loading'" class="sa-bak__muted" role="status">{{ t('common.loading') }}</p>
 
@@ -291,7 +330,7 @@ const lastRead = computed(() => {
     <template v-else-if="status">
       <!-- ============================================== the sign-in form (connect / again) -->
       <form v-if="formOpen" class="sa-bak__form" @submit.prevent="connect">
-        <p v-if="relogin" class="sa-bak__text">{{ t('parent.bakalari.login_needed') }}</p>
+        <p v-if="relogin" class="sa-bak__text">{{ tx('login_needed') }}</p>
 
         <!-- The school: picked from the directory, or typed -->
         <div v-if="hasSchool && !manual" class="sa-bak__school">
@@ -329,29 +368,29 @@ const lastRead = computed(() => {
           </ul>
         </template>
         <template v-if="manual">
-          <label :for="`sa-bak-url-${uid}`" class="sa-bak__label">{{ t('parent.bakalari.url_label') }}</label>
+          <label :for="`sa-bak-url-${uid}`" class="sa-bak__label">{{ tx('url_label') }}</label>
           <input
             :id="`sa-bak-url-${uid}`"
             ref="firstField"
             v-model="schoolUrl"
             class="sa-bak__input"
-            type="url"
+            :type="system === 'edookit' ? 'text' : 'url'"
             inputmode="url"
             autocomplete="url"
             autocapitalize="off"
             spellcheck="false"
-            placeholder="https://bakalari.skola.cz"
+            :placeholder="system === 'edookit' ? 'https://skola.edookit.net' : 'https://bakalari.skola.cz'"
             :aria-describedby="`sa-bak-url-hint-${uid}`"
             @input="schoolName = ''"
           />
-          <p :id="`sa-bak-url-hint-${uid}`" class="sa-bak__muted">{{ t('parent.bakalari.url_hint') }}</p>
+          <p :id="`sa-bak-url-hint-${uid}`" class="sa-bak__muted">{{ tx('url_hint') }}</p>
         </template>
-        <button type="button" class="sa-bak__link" @click="manual = !manual">
+        <button v-if="system === 'bakalari'" type="button" class="sa-bak__link" @click="manual = !manual">
           {{ manual ? t('parent.bakalari.find_school') : t('parent.bakalari.manual') }}
         </button>
 
         <!-- The sign-in -->
-        <label :for="`sa-bak-user-${uid}`" class="sa-bak__label">{{ t('parent.bakalari.username') }}</label>
+        <label :for="`sa-bak-user-${uid}`" class="sa-bak__label">{{ tx('username') }}</label>
         <input
           :id="`sa-bak-user-${uid}`"
           ref="userField"
@@ -360,7 +399,11 @@ const lastRead = computed(() => {
           autocomplete="username"
           autocapitalize="off"
           spellcheck="false"
+          :aria-describedby="system === 'edookit' ? `sa-bak-user-hint-${uid}` : undefined"
         />
+        <p v-if="system === 'edookit'" :id="`sa-bak-user-hint-${uid}`" class="sa-bak__muted">
+          {{ t('parent.edookit.username_hint') }}
+        </p>
         <label :for="`sa-bak-pass-${uid}`" class="sa-bak__label">{{ t('parent.bakalari.password') }}</label>
         <input
           :id="`sa-bak-pass-${uid}`"
@@ -370,7 +413,7 @@ const lastRead = computed(() => {
           autocomplete="current-password"
           :aria-describedby="error ? `sa-bak-err-${uid}` : `sa-bak-privacy-${uid}`"
         />
-        <p :id="`sa-bak-privacy-${uid}`" class="sa-bak__muted">{{ t('parent.bakalari.privacy') }}</p>
+        <p :id="`sa-bak-privacy-${uid}`" class="sa-bak__muted">{{ tx('privacy') }}</p>
         <p v-if="error" :id="`sa-bak-err-${uid}`" class="sa-bak__error" role="alert">{{ error }}</p>
         <div class="sa-bak__row">
           <SaButton
@@ -388,9 +431,10 @@ const lastRead = computed(() => {
       <!-- ============================================== not connected -->
       <template v-else-if="!status.connected">
         <p class="sa-bak__text">{{ t('parent.bakalari.intro') }}</p>
-        <SaButton variant="primary" size="sm" icon="books" class="sa-bak__start" @click="openForm">
-          {{ t('parent.bakalari.connect') }}
-        </SaButton>
+        <div class="sa-bak__row">
+          <SaButton variant="primary" size="sm" @click="openForm('bakalari')">{{ t('parent.bakalari.connect') }}</SaButton>
+          <SaButton variant="primary" size="sm" @click="openForm('edookit')">{{ t('parent.edookit.connect') }}</SaButton>
+        </div>
       </template>
 
       <!-- ============================================== connected -->
@@ -399,8 +443,8 @@ const lastRead = computed(() => {
 
         <div v-if="relogin" class="sa-bak__warn" role="alert">
           <p class="sa-bak__warn-title"><SaIcon name="lock" :size="18" /> {{ t('parent.bakalari.login_needed_title') }}</p>
-          <p>{{ t('parent.bakalari.login_needed') }}</p>
-          <SaButton variant="primary" size="sm" @click="openForm">{{ t('parent.bakalari.relogin') }}</SaButton>
+          <p>{{ tx('login_needed') }}</p>
+          <SaButton variant="primary" size="sm" @click="openForm()">{{ t('parent.bakalari.relogin') }}</SaButton>
         </div>
         <template v-else>
           <p class="sa-bak__status" role="status">
@@ -408,9 +452,9 @@ const lastRead = computed(() => {
             <span>
               {{
                 status.syncing
-                  ? t('parent.bakalari.syncing')
+                  ? tx('syncing')
                   : status.state === 'unreachable'
-                    ? t('parent.bakalari.unreachable')
+                    ? tx('unreachable')
                     : lastRead
               }}
             </span>
@@ -431,7 +475,7 @@ const lastRead = computed(() => {
               :data-group="group.id"
             >
               <component :is="group.id === 'aside' ? 'summary' : 'h3'" class="sa-bak__group-title">
-                {{ t(`parent.bakalari.group_${group.id}`, { n: group.items.length }) }}
+                {{ tx(`group_${group.id}`, { n: group.items.length }) }}
               </component>
               <ul class="sa-bak__items">
                 <li v-for="w in group.items" :key="w.key" class="sa-bak__item" :data-hold="w.hold">
@@ -442,7 +486,7 @@ const lastRead = computed(() => {
                   <p class="sa-bak__item-text">{{ w.text || t('parent.bakalari.item_no_text') }}</p>
                   <p v-if="!status.syncing" class="sa-bak__why">
                     <SaIcon :name="HOLD_ICON[w.hold]" :size="16" />
-                    <span>{{ t(`parent.bakalari.hold.${w.hold}`) }}</span>
+                    <span>{{ tx(`hold.${w.hold}`) }}</span>
                   </p>
                   <SaButton
                     v-if="w.hold !== 'budget'"
@@ -463,7 +507,7 @@ const lastRead = computed(() => {
         </template>
 
         <div v-if="confirmOff" class="sa-bak__confirm" role="group" :aria-labelledby="`sa-bak-off-${uid}`">
-          <p :id="`sa-bak-off-${uid}`">{{ t('parent.bakalari.disconnect_confirm') }}</p>
+          <p :id="`sa-bak-off-${uid}`">{{ tx('disconnect_confirm') }}</p>
           <div class="sa-bak__row">
             <SaButton variant="primary" size="sm" :loading="syncBusy" @click="disconnect">
               {{ t('parent.bakalari.disconnect') }}
@@ -521,9 +565,6 @@ const lastRead = computed(() => {
 .sa-bak__muted {
   font-size: 0.9rem;
   color: var(--color-ink-soft);
-}
-.sa-bak__start {
-  align-self: flex-start;
 }
 .sa-bak__form {
   display: flex;

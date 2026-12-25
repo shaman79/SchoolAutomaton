@@ -356,7 +356,7 @@ async def _activity(
     }
     lesson_progress = await progress_service.lesson_progress_map(db, profile, lesson_ids)
     quiz_progress = await progress_service.quiz_progress_map(db, profile, quiz_ids)
-    # Given as a task: by a parent, or prepared from the school's Bakaláři.
+    # Given as a task: by a parent, or prepared from the school's system.
     task_of: dict[tuple[str, int], str] = {}
     for origin, lesson_id, quiz_id in (
         await db.execute(
@@ -365,7 +365,7 @@ async def _activity(
             .where(Assignment.profile_id == profile.id)
         )
     ).all():
-        who = origin if origin in ("homework", "mark") else "parent"
+        who = origin if origin in ("homework", "exam", "mark") else "parent"
         if lesson_id is not None:
             task_of[("lesson", lesson_id)] = who
         if quiz_id is not None:

@@ -176,12 +176,12 @@ class ActivityEntry(AppModel):
     correct: int = 0
     result: AssignmentResult | None = None  # a test finished that day
     progress: SessionProgress | None = None  # where the learner is in it now
-    task: Literal["parent", "homework", "mark"] | None = None  # given as a task, and by whom
+    task: Literal["parent", "homework", "exam", "mark"] | None = None  # given as a task, and by whom
 
 
 class TaskStats(AppModel):
     """Tasks (§4 #15) for the overview. ``given``/``done``: given in the period, and how many of
-    those are done; ``open``: not done now; ``overdue``: open and past their due day."""
+    those are done; ``open``: not done now; ``overdue``: homework open and past its due day."""
 
     given: int = 0
     done: int = 0

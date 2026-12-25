@@ -48,16 +48,16 @@ class Assignment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     # The parent took it back: gone from the learner's home screen and the parent's list.
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Where it came from when not typed by the parent: "homework" / "mark" from the school's
-    # Bakaláři (models/bakalari.py). None = the parent gave it.
+    # Where it came from when not typed by the parent: "homework" / "exam" / "mark" from the school's
+    # system (models/bakalari.py). None = the parent gave it.
     origin: Mapped[str | None] = mapped_column(String(12), nullable=True)
-    # Homework: the day it is due (shown with the task).
+    # Homework: the day it is due; an exam: its day (shown with the task).
     due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class ParentMail(Base):
     """An email address a parent gave for a learner they follow (services/parent_mail_service.py):
-    a weekly overview, an evening note, a message when Bakaláři needs signing in again. Nothing is
+    a weekly overview, an evening note, a message when the school's system needs signing in again. Nothing is
     sent before the address is confirmed by the link mailed to it. It belongs to the learner's parent
     code: a new code or "stop sharing" deletes it. No name of the child is kept — emails say the class."""
 

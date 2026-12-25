@@ -1,5 +1,5 @@
-"""The parent's device connects the learner's school Bakaláři (``X-Parent-Code``): sign in once,
-then new homework and weak marks become tasks by themselves (services/bakalari_service.py).
+"""The parent's device connects the learner's school system, Bakaláři or Edookit (``X-Parent-Code``):
+sign in once, then new homework and weak marks become tasks by themselves (services/bakalari_service.py).
 
 The username and password pass through for one sign-in and are never stored or logged. Errors carry
 machine codes the client turns into words; none of them is a 401, which the parent's device reads
@@ -11,6 +11,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....integrations import bakalari
+from ....integrations.school import (
+    SchoolAuthFailed,
+    SchoolBadAddress,
+    SchoolExtraStep,
+    SchoolUnavailable,
+)
 from ....sanitization import ratelimit
 from ....sanitization.ratelimit import Limit
 from ....schemas.bakalari import BakalariConnectIn, BakalariSchoolOut, BakalariStatusOut
@@ -21,6 +27,7 @@ router = APIRouter(prefix="/parent/bakalari", tags=["parent"])
 
 BAD_ADDRESS = "bakalari_bad_address"
 LOGIN_FAILED = "bakalari_login_failed"
+EXTRA_STEP = "bakalari_extra_step"  # a second factor or a CAPTCHA (Edookit's Plus4U)
 UNREACHABLE = "bakalari_unreachable"
 NOT_CONNECTED = "bakalari_not_connected"
 
@@ -46,7 +53,7 @@ async def connect(
     access: ParentAccess = Depends(get_parent_access),
     db: AsyncSession = Depends(get_db),
 ):
-    """Sign in to the school's Bakaláři (replacing an earlier connection) and read it right away."""
+    """Sign in to the school's system (replacing an earlier connection) and read it right away."""
     child = access.child
     ip = client_ip_hash(request)
     ratelimit.aux_limiter.hit(
@@ -59,15 +66,18 @@ async def connect(
         await bakalari_service.connect(
             db,
             child,
+            system=body.system,
             school_url=body.school_url,
             username=body.username.strip(),
             password=body.password.get_secret_value(),
         )
-    except bakalari.BakalariBadAddress as exc:
+    except SchoolBadAddress as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, BAD_ADDRESS) from exc
-    except bakalari.BakalariAuthFailed as exc:
+    except SchoolExtraStep as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, EXTRA_STEP) from exc
+    except SchoolAuthFailed as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, LOGIN_FAILED) from exc
-    except bakalari.BakalariUnavailable as exc:
+    except SchoolUnavailable as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, UNREACHABLE) from exc
     await db.commit()
     return await _start(background, db, child)

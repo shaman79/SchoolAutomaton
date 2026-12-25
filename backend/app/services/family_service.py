@@ -121,7 +121,7 @@ async def add_assignment(
     origin: str | None = None,
     due_on: date | None = None,
 ) -> Assignment:
-    """``origin``/``due_on``: a task prepared from the school's Bakaláři (services/bakalari_service)."""
+    """``origin``/``due_on``: a task prepared from the school's system (services/bakalari_service)."""
     row = Assignment(
         profile_id=profile.id,
         request_id=request_id,
@@ -243,7 +243,7 @@ async def _views(
                 lesson_id=lr.lesson_id if lr is not None else None,
                 progress=progress,
                 result=result,
-                origin=a.origin if a.origin in ("homework", "mark") else None,
+                origin=a.origin if a.origin in ("homework", "exam", "mark") else None,
                 due_on=a.due_on,
             )
         )
@@ -301,7 +301,12 @@ async def task_stats(db: AsyncSession, profile: Profile, since: datetime, now: d
         done=sum(1 for v in given if v.status == "done"),
         open=len(open_now),
         overdue=sorted(
-            (v for v in open_now if v.due_on is not None and v.due_on < today), key=lambda v: v.due_on
+            (
+                v for v in open_now
+                # A test at school that took place is over, not late: nothing is left to hand in.
+                if v.due_on is not None and v.due_on < today and v.origin != "exam"
+            ),
+            key=lambda v: v.due_on,
         ),
     )
 

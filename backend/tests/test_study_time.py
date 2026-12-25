@@ -153,10 +153,13 @@ async def test_tasks_past_their_due_day(client):
             Assignment(profile_id=pid, request_id="no-due", mode="test", title="Whenever"),
             Assignment(profile_id=pid, request_id="later", mode="test", title="Due tomorrow", origin="homework",
                        due_on=utcnow().date() + timedelta(days=2)),
+            # Over, not late: there is nothing left to hand in.
+            Assignment(profile_id=pid, request_id="exam-over", mode="test", title="School test", origin="exam",
+                       due_on=yesterday),
         ])
         await db.commit()
     await _take_quiz(client, headers, "done-late", done_id, [(d1, "a"), (d2, "a"), (d3, "a")])
 
     tasks = (await _summary(client, headers))["tasks"]
-    assert (tasks["given"], tasks["done"], tasks["open"]) == (4, 1, 3)
+    assert (tasks["given"], tasks["done"], tasks["open"]) == (5, 1, 4)
     assert [(a["title"], a["due_on"]) for a in tasks["overdue"]] == [("Quiz late", yesterday.isoformat())]

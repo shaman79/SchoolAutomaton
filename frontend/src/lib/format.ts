@@ -86,22 +86,41 @@ export function dayLabel(iso: string | null | undefined, now: Date = new Date())
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
 
+/** A school's calendar day (YYYY-MM-DD) and how many days from the viewer's today it is. */
+function schoolDay(day: string | null | undefined, now: Date): { when: Date; diff: number } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? '')
+  if (!m) return null
+  const when = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return { when, diff: Math.round((when.getTime() - today.getTime()) / 86_400_000) }
+}
+
 /**
  * When homework is due, as a short phrase: "due today", "due tomorrow", the weekday within the
  * coming week ("due Friday" / "na pátek"), else a short date. `due` is the school's calendar day
  * (YYYY-MM-DD), compared with the viewer's own today. Empty for a missing/garbled day.
  */
 export function dueLabel(due: string | null | undefined, now: Date = new Date()): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due ?? '')
-  if (!m) return ''
-  const when = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const diff = Math.round((when.getTime() - today.getTime()) / 86_400_000)
+  const day = schoolDay(due, now)
+  if (!day) return ''
+  const { when, diff } = day
   const t = i18n.global.t
   if (diff <= 0) return t('tasks.due_today') // due today — or already past: still "today's"
   if (diff === 1) return t('tasks.due_tomorrow')
   if (diff < 7) return t(`tasks.due_weekday.${WEEKDAYS[when.getDay()]}`)
   return t('tasks.due_on', { day: i18n.global.d(when, 'day') })
+}
+
+/** When a test at school takes place: "tomorrow", "on Friday" / "v pátek", "on 3. 12.". Empty once it
+ *  is over (unlike homework, it can't still be handed in). */
+export function examLabel(day: string | null | undefined, now: Date = new Date()): string {
+  const at = schoolDay(day, now)
+  if (!at || at.diff < 0) return ''
+  const t = i18n.global.t
+  if (at.diff === 0) return t('tasks.exam_today')
+  if (at.diff === 1) return t('tasks.exam_tomorrow')
+  if (at.diff < 7) return t(`tasks.exam_weekday.${WEEKDAYS[at.when.getDay()]}`)
+  return t('tasks.exam_on', { day: i18n.global.d(at.when, 'day') })
 }
 
 /** Content words of a title, for comparing two phrasings ("na", "po", "of" say nothing). */

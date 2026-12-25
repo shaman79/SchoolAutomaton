@@ -25,7 +25,7 @@ data/        (gitignored) SQLite db + content-hashed visual cache  (Docker named
 
 ## Non-negotiable invariants
 1. **One-way flow:** raw student text is untrusted — and so is a parent's task text and anything read
-   from Bakaláři (teacher-written); generators/visuals receive only the validated `StructuredIntent` —
+   from Bakaláři or Edookit (teacher-written); generators/visuals receive only the validated `StructuredIntent` —
    never raw text. (`tests/test_no_raw_leak.py`.)
 2. **All LLM/Replicate output is untrusted:** server sanitizes SVG (lxml); client DOMPurifies markdown+SVG;
    strict CSP. Quiz answers/explanations are server-only until the grading endpoint reveals them.

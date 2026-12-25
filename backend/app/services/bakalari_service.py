@@ -1,7 +1,8 @@
-"""The school's Bakaláři, connected by a parent (SPEC §4 #17): every few hours the learner's new
-homework becomes a lesson task (a test task when it announces a test), and a weak mark becomes a
-practice-test task — the same tasks a parent gives by hand (family_service), waiting on the
-learner's home screen.
+"""The school's system — Bakaláři (SPEC §4 #17) or Edookit (#19) — connected by a parent: every few
+hours the learner's new homework becomes a lesson task (a test task when it announces a test, or is an
+exam), and a weak mark becomes a practice-test task — the same tasks a parent gives by hand
+(family_service), waiting on the learner's home screen. The two differ only in how they are read
+(``_read_bakalari`` / ``_read_edookit``).
 
 The teacher's text is untrusted exactly like a parent's: it goes through ``sanitize_request`` with
 the learner's own class and curriculum, and only the validated intent is kept (never the text). A
@@ -14,10 +15,10 @@ Whatever was read but isn't a task the parent sees on the card, with why, and ca
 from the last read, kept in this process's memory only — after a restart the next read brings them
 back.
 
-The username and password are used once, to sign in; only the refresh token is kept (encrypted),
-and each sync swaps it for the new one the school hands out. When the school stops accepting it,
-the connection waits for the parent to sign in again (``login_needed``; their confirmed addresses get an email
-saying so, services/parent_mail_service.py).
+The username and password are used once, to sign in; only what continues that sign-in is kept
+(encrypted: a refresh token, or Plus4U's cookies), and each sync swaps it for the new one it gets.
+When the school stops accepting it, the connection waits for the parent to sign in again
+(``login_needed``; their confirmed addresses get an email saying so, services/parent_mail_service.py).
 
 Nothing here holds a database connection while the school's server or a model is answering."""
 
@@ -28,7 +29,8 @@ import logging
 import re
 import unicodedata
 import uuid
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -42,7 +44,16 @@ from ..core.security import decrypt_secret, encrypt_secret, salted_hash, sha256_
 from ..core.tasks import task_registry
 from ..db.base import utcnow
 from ..db.session import SessionLocal
-from ..integrations import bakalari
+from ..integrations import bakalari, edookit
+from ..integrations.school import (
+    Homework,
+    Mark,
+    SchoolAuthFailed,
+    SchoolError,
+    SchoolPartOff,
+    SchoolUnavailable,
+    is_weak,
+)
 from ..models import BakalariItem, BakalariLink, Profile
 from ..schemas.bakalari import BakalariStatusOut, BakalariWaitingOut
 from ..schemas.enums import Mode
@@ -85,7 +96,7 @@ def _aware(dt: datetime | None) -> datetime | None:
 
 
 def school_today(now: datetime | None = None) -> date:
-    """Today where the schools are (Bakaláři runs in Czech and Slovak schools)."""
+    """Today where the schools are (Bakaláři and Edookit run in Czech and Slovak schools)."""
     now = now or utcnow()
     try:
         from zoneinfo import ZoneInfo  # noqa: PLC0415
@@ -98,14 +109,16 @@ def school_today(now: datetime | None = None) -> date:
 # --------------------------------------------------------------------------- what gets prepared
 @dataclass(frozen=True)
 class Candidate:
-    kind: str  # homework | mark
+    kind: str  # homework | exam | mark
     external_hash: str
     subject: str
-    occurred_on: date | None  # homework: due day; mark: the day it was given
+    occurred_on: date | None  # homework: due day; exam: its day; mark: the day it was given
     mode: Mode
     body: str  # the teacher's text (untrusted) — empty: nothing to go on
     prompt: str  # what the sanitizer reads: the body with its subject (``_prompt``)
-    done: bool = False  # homework ticked off in Bakaláři: never prepared by itself
+    done: bool = False  # homework ticked off at the school: never prepared by itself
+    class_year: int | None = None  # the year of the class it was given to, when known
+    other_class: bool = False  # not (surely) this learner's class: never prepared by itself
 
     @property
     def key(self) -> str:
@@ -113,7 +126,7 @@ class Candidate:
 
     @property
     def due_on(self) -> date | None:
-        return self.occurred_on if self.kind == "homework" else None
+        return self.occurred_on if self.kind != "mark" else None
 
 
 def _fold(text: str) -> str:
@@ -176,35 +189,38 @@ def item_hash(kind: str, external_id: str) -> str:
     return sha256_hex(f"bakalari:{kind}:{external_id}")
 
 
-def homework_candidates(homeworks: list[bakalari.Homework], today: date) -> list[Candidate]:
-    """Homework due today or later, soonest first (what is ticked off is marked ``done``)."""
+def homework_candidates(homeworks: list[Homework], today: date) -> list[Candidate]:
+    """Homework due today or later and exams from tomorrow on, soonest first (what is ticked off is
+    marked ``done``)."""
     out: list[Candidate] = []
     for hw in homeworks:
-        if hw.due_on is None or hw.due_on < today:
+        exam = hw.kind == "exam"
+        if hw.due_on is None or hw.due_on < today or (exam and hw.due_on == today):
             continue
-        is_test = bool(_ANNOUNCES_TEST.search(_fold(hw.content)))
+        is_test = exam or bool(_ANNOUNCES_TEST.search(_fold(hw.content)))
         out.append(
             Candidate(
-                kind="homework",
-                external_hash=item_hash("homework", hw.id),
+                kind=hw.kind,
+                external_hash=item_hash(hw.kind, hw.id),
                 subject=hw.subject,
                 occurred_on=hw.due_on,
                 mode=Mode.TEST if is_test else Mode.STUDY,
                 body=hw.content,
                 prompt=_prompt(hw.subject, hw.content),
                 done=hw.done,
+                class_year=hw.class_year,
             )
         )
     out.sort(key=lambda c: c.occurred_on or today)
     return out
 
 
-def mark_candidates(marks: list[bakalari.Mark], today: date) -> list[Candidate]:
+def mark_candidates(marks: list[Mark], today: date) -> list[Candidate]:
     """Weak marks from the last two weeks, newest first. The mark itself is never sent anywhere —
     only the topic the teacher wrote."""
     out: list[Candidate] = []
     for mark in marks:
-        if not bakalari.is_weak(mark) or mark.marked_on is None:
+        if not is_weak(mark) or mark.marked_on is None:
             continue
         if mark.marked_on < today - MARK_WINDOW or mark.marked_on > today + timedelta(days=1):
             continue
@@ -218,10 +234,45 @@ def mark_candidates(marks: list[bakalari.Mark], today: date) -> list[Candidate]:
                 mode=Mode.TEST,
                 body=topic,
                 prompt=_prompt(mark.subject, topic),
+                class_year=mark.class_year,
             )
         )
     out.sort(key=lambda c: c.occurred_on or today, reverse=True)
     return out
+
+
+# A secondary school counts its classes from its own first year: "1.A" is the 6th school year (an
+# eight-year grammar school), the 8th (a six-year one) or the 10th.
+_CLASS_YEAR_OFFSETS = (5, 7, 9)
+# Up to the 9th school year a lower class is more likely a younger sibling's at the same primary school.
+_FIRST_SECONDARY_YEAR = 10
+
+
+def _own_class_year(years: set[int], school_year: int | None) -> int | None:
+    """Which of the class years in a read is the learner's; None when that can't be told."""
+    if school_year is None:
+        return next(iter(years)) if len(years) == 1 else None
+    if school_year in years:
+        return school_year
+    if school_year < _FIRST_SECONDARY_YEAR:
+        return None
+    fits = [year for year in years if school_year - year in _CLASS_YEAR_OFFSETS]
+    return fits[0] if len(fits) == 1 else None
+
+
+def mark_other_classes(
+    candidates: list[Candidate], years: set[int], school_year: int | None
+) -> list[Candidate]:
+    """A parent's Edookit account shows the homework of all their children together, with nothing but
+    the class to tell them apart. So a learner is only given by itself what is for their own class;
+    the rest — everything, when no class can be read — waits for the parent. ``years``: every class year
+    in the read, also of old items. An item without a class is the learner's only when theirs is the
+    single class in sight. (Not for Bakaláři: an account there is one pupil's.)"""
+    own = _own_class_year(years, school_year)
+    return [
+        replace(c, other_class=c.class_year != own if c.class_year else own is None or len(years) > 1)
+        for c in candidates
+    ]
 
 
 # --------------------------------------------------------------------------- connection lifecycle
@@ -230,21 +281,35 @@ async def get_link(db: AsyncSession, profile: Profile) -> BakalariLink | None:
 
 
 async def connect(
-    db: AsyncSession, profile: Profile, *, school_url: str, username: str, password: str
+    db: AsyncSession,
+    profile: Profile,
+    *,
+    school_url: str,
+    username: str,
+    password: str,
+    system: str = "bakalari",
 ) -> BakalariLink:
-    """Sign in to the school's Bakaláři and keep the sign-in (replacing an earlier connection).
-    Raises ``BakalariBadAddress`` / ``BakalariAuthFailed`` / ``BakalariUnavailable``."""
-    url = bakalari.normalize_school_url(school_url)
+    """Sign in to the school's system and keep the sign-in (replacing an earlier connection).
+    Raises ``SchoolBadAddress`` / ``SchoolAuthFailed`` / ``SchoolUnavailable``."""
+    if system == "edookit":
+        url = edookit.normalize_school(school_url)
+    else:
+        url = bakalari.normalize_school_url(school_url)
     # Hand the pooled connection back while the school's server answers.
     await db.commit()
-    async with bakalari.BakalariClient(url) as bk:
-        tokens = await bk.login(username, password)
+    if system == "edookit":
+        async with edookit.EdookitClient(url) as ek:
+            token = await ek.login(username, password)
+    else:
+        async with bakalari.BakalariClient(url) as bk:
+            token = (await bk.login(username, password)).refresh_token
     link = await get_link(db, profile)
     if link is None:
         link = BakalariLink(profile_id=profile.id)
         db.add(link)
+    link.system = system
     link.school_url = url
-    link.token_encrypted = encrypt_secret(tokens.refresh_token)
+    link.token_encrypted = encrypt_secret(token)
     link.status = "ok"
     link.last_error = None
     link.created_at = utcnow()
@@ -285,6 +350,7 @@ async def status_view(db: AsyncSession, profile: Profile) -> BakalariStatusOut:
         state = "unreachable"
     return BakalariStatusOut(
         connected=True,
+        system=link.system,
         school=urlsplit(link.school_url).hostname,
         school_url=link.school_url,
         state=state,
@@ -335,6 +401,8 @@ async def waiting_view(
             continue
         if cand.done:
             hold = "done"
+        elif cand.other_class:
+            hold = "other_class"
         elif outcome == "skipped":
             hold = "vague" if reason in _VAGUE else "unsuitable"
         elif not names_a_topic(cand.body, cand.subject):
@@ -451,7 +519,7 @@ async def run_claimed(profile_id: int) -> None:
         with task_registry.working(f"bakalari:{profile_id}"):
             generations = await _sync(profile_id)
     except Exception:  # noqa: BLE001 — a background job: log it, the next round tries again
-        logger.exception("Bakaláři sync failed for learner %s", profile_id)
+        logger.exception("School sync failed for learner %s", profile_id)
     finally:
         _running.discard(profile_id)
     # One at a time: a sync that prepared four tasks shouldn't run four generations at once.
@@ -479,59 +547,112 @@ async def _update_link(profile_id: int, expected_token: str, **values) -> str | 
         return link.token_encrypted
 
 
+class _Replaced(Exception):
+    """The parent disconnected, or signed in anew, while this sync ran: it stops."""
+
+
+# Stores the sign-in a refresh handed out, at once: the previous one may be used up.
+_Keep = Callable[[str], Awaitable[None]]
+
+
+async def _read_parts(
+    *parts: Callable[[], Awaitable[list]],
+) -> tuple[list[list], list[SchoolUnavailable]]:
+    """Read each part: (what each brought, what went wrong). One module may be switched off at a school
+    (it reads as empty), but none answering is trouble."""
+    results: list[list] = []
+    failures: list[SchoolUnavailable] = []
+    for part in parts:
+        try:
+            results.append(await part())
+        except SchoolUnavailable as exc:
+            logger.warning("A part of the school's system couldn't be read: %s", exc)
+            failures.append(exc)
+            results.append([])
+    if len(failures) == len(parts):
+        raise failures[0]
+    return results, failures
+
+
+# (homework and exams, marks, whether all there is could be read)
+_Read = tuple[list[Homework], list[Mark], bool]
+
+
+async def _read_bakalari(url: str, token: str, keep: _Keep, today: date) -> _Read:
+    async with bakalari.BakalariClient(url) as bk:
+        tokens = await bk.refresh(token)
+        await keep(tokens.refresh_token)
+        access = tokens.access_token
+        # Whether a module is switched off or just not answering can't be told here.
+        (homeworks, marks), _ = await _read_parts(
+            lambda: bk.homeworks(access, today - HOMEWORK_BACK, today + HOMEWORK_AHEAD),
+            lambda: bk.marks(access),
+        )
+    return homeworks, marks, True
+
+
+async def _read_edookit(url: str, token: str, keep: _Keep, today: date) -> _Read:
+    async with edookit.EdookitClient(url) as ek:
+        await ek.refresh(token, keep)
+        (homeworks, exams, marks), failures = await _read_parts(
+            lambda: ek.homeworks(today), lambda: ek.exams(today), lambda: ek.marks(today)
+        )
+    # Edookit lists everything ahead; what is far off can wait (Bakaláři is asked for the same window).
+    until = today + HOMEWORK_AHEAD
+    ahead = [h for h in homeworks + exams if h.due_on is None or h.due_on <= until]
+    # A page that changed must not pass for "no homework": the parent is told (what could be read counts).
+    return ahead, marks, all(isinstance(failure, SchoolPartOff) for failure in failures)
+
+
 async def _sync(profile_id: int) -> list[BackgroundTasks]:
     now = utcnow()
     today = school_today(now)
     async with SessionLocal() as db:
         link = await _link_by_id(db, profile_id)
-        if link is None or link.status != "ok":
+        child = await db.get(Profile, profile_id)
+        if link is None or child is None or link.status != "ok":
             return []
-        cipher, url = link.token_encrypted, link.school_url
+        school_year = (await profile_service._get_settings(db, child)).school_year
+        cipher, url, system = link.token_encrypted, link.school_url, link.system
         token = decrypt_secret(cipher)
         if not token:  # APP_SECRET changed: the stored sign-in can't be read any more
             link.status = "login_needed"
             await db.commit()
-            await parent_mail_service.bakalari_login_needed(profile_id)
+            await parent_mail_service.bakalari_login_needed(profile_id, system)
             return []
 
-    homeworks: list[bakalari.Homework] = []
-    marks: list[bakalari.Mark] = []
+    async def keep(new_token: str) -> None:
+        nonlocal cipher
+        stored = await _update_link(profile_id, cipher, token_encrypted=encrypt_secret(new_token))
+        if stored is None:
+            raise _Replaced
+        cipher = stored
+
+    read = _read_edookit if system == "edookit" else _read_bakalari
     try:
-        async with bakalari.BakalariClient(url) as bk:
-            tokens = await bk.refresh(token)
-            # At once: the old refresh token is used up.
-            cipher = await _update_link(
-                profile_id, cipher, token_encrypted=encrypt_secret(tokens.refresh_token)
-            )
-            if cipher is None:
-                return []
-            failures: list[bakalari.BakalariError] = []
-            try:
-                homeworks = await bk.homeworks(
-                    tokens.access_token, today - HOMEWORK_BACK, today + HOMEWORK_AHEAD
-                )
-            except bakalari.BakalariUnavailable as exc:
-                failures.append(exc)
-            try:
-                marks = await bk.marks(tokens.access_token)
-            except bakalari.BakalariUnavailable as exc:
-                failures.append(exc)
-            if len(failures) == 2:  # one module may be switched off at a school; both is trouble
-                raise failures[0]
-    except bakalari.BakalariAuthFailed:
-        logger.warning("Bakaláři no longer accepts the sign-in for learner %s", profile_id)
-        if await _update_link(profile_id, cipher, status="login_needed", last_sync_at=now) is not None:
-            await parent_mail_service.bakalari_login_needed(profile_id)
+        homeworks, marks, complete = await read(url, token, keep, today)
+    except _Replaced:
         return []
-    except bakalari.BakalariError as exc:
-        logger.warning("Bakaláři sync for learner %s didn't get through: %s", profile_id, exc)
+    except SchoolAuthFailed:
+        logger.warning("%s no longer accepts the sign-in for learner %s", system, profile_id)
+        if await _update_link(profile_id, cipher, status="login_needed", last_sync_at=now) is not None:
+            await parent_mail_service.bakalari_login_needed(profile_id, system)
+        return []
+    except SchoolError as exc:
+        logger.warning("%s sync for learner %s didn't get through: %s", system, profile_id, exc)
         await _update_link(profile_id, cipher, last_error="unreachable", last_sync_at=now)
         return []
 
     candidates = homework_candidates(homeworks, today) + mark_candidates(marks, today)
+    if system == "edookit":
+        years = {y for y in [*(h.class_year for h in homeworks), *(m.class_year for m in marks)] if y}
+        candidates = mark_other_classes(candidates, years, school_year)
     _last_read[profile_id] = candidates
     generations = await _prepare_new(profile_id, candidates)
-    still = await _update_link(profile_id, cipher, last_error=None, last_sync_at=now, last_ok_at=now)
+    if complete:
+        still = await _update_link(profile_id, cipher, last_error=None, last_sync_at=now, last_ok_at=now)
+    else:
+        still = await _update_link(profile_id, cipher, last_error="unreachable", last_sync_at=now)
     if still is None:  # disconnected (or connected anew) meanwhile
         _last_read.pop(profile_id, None)
     return generations
@@ -553,7 +674,9 @@ async def _prepare_new(profile_id: int, candidates: list[Candidate]) -> list[Bac
 
     generations: list[BackgroundTasks] = []
     for cand in candidates:
-        if cand.done or cand.external_hash in seen or not names_a_topic(cand.body, cand.subject):
+        if cand.done or cand.other_class or cand.external_hash in seen:
+            continue
+        if not names_a_topic(cand.body, cand.subject):
             continue
         if len(generations) >= MAX_NEW_PER_SYNC:
             break

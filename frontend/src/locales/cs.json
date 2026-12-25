@@ -718,7 +718,8 @@
     },
     "task_from": {
       "parent": "úkol od rodiče",
-      "homework": "domácí úkol z Bakalářů",
+      "homework": "domácí úkol ze školy",
+      "exam": "příprava na písemku",
       "mark": "procvičení po známce"
     },
     "tasks_title": "Úkoly",
@@ -856,9 +857,10 @@
     "settings_hint_other": "Sledujte dítě z tohoto zařízení a zadávejte mu lekce a kvízy.",
     "bakalari": {
       "title": "Bakaláři",
-      "intro": "Propojte školní Bakaláře a z nových domácích úkolů se samy připraví lekce nebo kvízy. Po známce 3 a horší přibude procvičovací kvíz.",
+      "title_choose": "Bakaláři nebo Edookit",
+      "intro": "Propojte školní Bakaláře nebo Edookit a z nových domácích úkolů se samy připraví lekce nebo kvízy. Po známce 3 a horší přibude procvičovací kvíz.",
       "connect": "Propojit s Bakaláři",
-      "load_error": "Stav Bakalářů se nepodařilo načíst.",
+      "load_error": "Stav propojení se školou se nepodařilo načíst.",
       "school_label": "Škola",
       "town_label": "Město nebo obec, kde je škola",
       "town_placeholder": "např. Plzeň",
@@ -889,6 +891,7 @@
       "group_waiting": "Zatím nepřipraveno ({n})",
       "group_aside": "Ostatní z Bakalářů ({n})",
       "item_mark": "slabší známka",
+      "item_exam": "písemka {when}",
       "item_no_subject": "Předmět neuveden",
       "item_no_text": "Učitel k tomu nic nenapsal.",
       "prepare": "Připravit",
@@ -899,9 +902,10 @@
         "budget": "Čeká: dnešní limit pro nové lekce je vyčerpaný. Zítra se připraví samo.",
         "vague": "Samo se nepřipravilo: ze zadání není jasné téma.",
         "unsuitable": "Samo se nepřipravilo: nevypadá to jako učivo.",
+        "other_class": "Samo se nepřipravilo: není jisté, že je to pro tohle dítě. Může to patřit sourozenci.",
         "done": "V Bakalářích je označené jako hotové."
       },
-      "compose_from": "Z Bakalářů: {subject}",
+      "compose_from": "Ze školy: {subject}",
       "compose_hint": "Text od učitele můžete upravit nebo doplnit.",
       "compose_vague": "Ze zadání není jasné téma. Doplňte ho, pokud ho znáte — bez něj se připraví obecné opakování předmětu.",
       "already_prepared": "Tohle zadání už mezi úkoly je.",
@@ -909,13 +913,40 @@
       "disconnect": "Odpojit",
       "disconnect_confirm": "Odpojit Bakaláře? Už připravené úkoly zůstanou, nové se přidávat nebudou.",
       "disconnected": "Bakaláři jsou odpojeni.",
-      "from_homework": "Z Bakalářů · domácí úkol",
-      "from_homework_due": "Z Bakalářů · domácí úkol {when}",
-      "from_mark": "Z Bakalářů · procvičení po slabší známce",
+      "from_homework": "Ze školy · domácí úkol",
+      "from_homework_due": "Ze školy · domácí úkol {when}",
+      "from_exam": "Ze školy · příprava na písemku",
+      "from_exam_due": "Ze školy · příprava na písemku {when}",
+      "from_mark": "Ze školy · procvičení po slabší známce",
       "err": {
         "login_failed": "Přihlašovací jméno nebo heslo nesedí. Zkontrolujte je prosím.",
         "bad_address": "Tahle adresa nevypadá jako Bakaláři školy. Zkontrolujte ji prosím — začíná https://.",
+        "extra_step": "Účet chce při přihlášení ještě další krok (třeba dvoufázové ověření) a to tu zatím neumíme.",
         "unreachable": "Bakaláři školy teď neodpovídají. Zkontrolujte adresu, nebo to zkuste později."
+      }
+    },
+    "edookit": {
+      "title": "Edookit",
+      "connect": "Propojit s Edookitem",
+      "url_label": "Adresa Edookitu školy",
+      "url_hint": "Uvidíte ji v prohlížeči, když se do Edookitu přihlašujete, např. https://skola.edookit.net.",
+      "username": "Přihlašovací jméno do Edookitu (Plus4U)",
+      "username_hint": "Jméno a heslo, které píšete na přihlašovací stránce Edookitu; účty Google a Microsoft tu nefungují. Máte na škole víc dětí? Přihlaste se účtem tohoto dítěte — v účtu rodiče jsou úkoly všech dětí pohromadě.",
+      "privacy": "Heslo použijeme jen k tomuto jednomu přihlášení a neukládáme ho — uložíme jen přihlašovací klíč, který Edookit vydá. Platí asi 30 dní, pak vás požádáme o nové přihlášení. Zadání úkolů, písemek a téma známky přečte AI, aby připravila lekci; samotný text ani známky neukládáme.",
+      "connected_toast": "Propojeno. Načítám úkoly, písemky a známky…",
+      "syncing": "Načítám úkoly, písemky a známky…",
+      "unreachable": "Z Edookitu školy se teď nepodařilo načíst všechno. Zkusíme to sami znovu za pár hodin.",
+      "login_needed": "Přihlášení do Edookitu platí asi 30 dní a teď skončilo. Přihlaste se prosím znovu.",
+      "group_aside": "Ostatní z Edookitu ({n})",
+      "hold": {
+        "done": "V Edookitu je označené jako hotové."
+      },
+      "disconnect_confirm": "Odpojit Edookit? Už připravené úkoly zůstanou, nové se přidávat nebudou.",
+      "disconnected": "Edookit je odpojen.",
+      "err": {
+        "login_failed": "Přihlašovací jméno nebo heslo nesedí, nebo účet do Edookitu této školy nepatří. Zkontrolujte je prosím.",
+        "bad_address": "Na téhle adrese jsme Edookit školy nenašli. Zkontrolujte ji prosím — vypadá jako https://skola.edookit.net.",
+        "unreachable": "Přihlášení do Edookitu teď nefunguje. Zkuste to prosím později."
       }
     },
     "mail": {
@@ -964,6 +995,19 @@
       "thu": "na čtvrtek",
       "fri": "na pátek",
       "sat": "na sobotu"
+    },
+    "exam_due": "Písemka {when}",
+    "exam_today": "dnes",
+    "exam_tomorrow": "zítra",
+    "exam_on": "{day}",
+    "exam_weekday": {
+      "sun": "v neděli",
+      "mon": "v pondělí",
+      "tue": "v úterý",
+      "wed": "ve středu",
+      "thu": "ve čtvrtek",
+      "fri": "v pátek",
+      "sat": "v sobotu"
     },
     "finish": "Označit jako hotové: {title}",
     "finish_confirm": "Označit „{title}“ jako hotové?",

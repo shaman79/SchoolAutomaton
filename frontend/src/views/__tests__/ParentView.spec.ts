@@ -25,7 +25,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       getParentCode: vi.fn(),
       // The child's school Bakaláři card (its own spec covers it): not connected.
       parentBakalari: vi.fn(async () => ({
-        connected: false, school: null, school_url: null, state: null, syncing: false,
+        connected: false, system: null, school: null, school_url: null, state: null, syncing: false,
         last_ok_at: null, prepared: 0, waiting: null,
       })),
     },
@@ -276,7 +276,7 @@ it('says how many tasks may wait when there are too many', async () => {
 it('prepares a school assignment that did not become a task by itself', async () => {
   follow()
   const connected: BakalariStatus = {
-    connected: true, school: 'bakalari.zs-example.cz', school_url: 'https://bakalari.zs-example.cz', state: 'ok',
+    connected: true, system: 'bakalari', school: 'bakalari.zs-example.cz', school_url: 'https://bakalari.zs-example.cz', state: 'ok',
     syncing: false, last_ok_at: new Date().toISOString(), prepared: 0,
     waiting: [{ key: 'homework:aa', kind: 'homework', subject: 'Fyzika', text: 'Písemka', mode: 'test',
       due_on: '2026-12-04', hold: 'vague' }],

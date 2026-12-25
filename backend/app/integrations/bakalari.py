@@ -19,7 +19,6 @@ returns is what the caller stores (encrypted)."""
 from __future__ import annotations
 
 import asyncio
-import html
 import ipaddress
 import json
 import re
@@ -33,62 +32,41 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
+from .school import MAX_RESPONSE_BYTES, Homework, Mark, clean_text, number
+from .school import SchoolAuthFailed as BakalariAuthFailed
+from .school import SchoolBadAddress as BakalariBadAddress
+from .school import SchoolError as BakalariError
+from .school import SchoolUnavailable as BakalariUnavailable
+
 # The mobile app's client id — the only one the sign-in endpoint is known to accept.
 _CLIENT_ID = "ANDR"
 _USER_AGENT = "SchoolAutomaton/1.0"
 _TIMEOUT = httpx.Timeout(20.0, connect=10.0)
-# A school's whole homework/marks answer is a few hundred kB at most; anything far larger is not it.
-_MAX_RESPONSE_BYTES = 3_000_000
 # Bakaláři's public school directory (the list the mobile app offers when you pick a school).
 DIRECTORY_URL = "https://sluzby.bakalari.cz/api/v1/municipality"
 
+__all__ = [
+    "BakalariAuthFailed",
+    "BakalariBadAddress",
+    "BakalariClient",
+    "BakalariError",
+    "BakalariUnavailable",
+    "School",
+    "Tokens",
+    "find_schools",
+    "normalize_school_url",
+    "parse_homeworks",
+    "parse_marks",
+]
+
 # Tests swap these: a MockTransport instead of the network, and a resolver that needs no DNS.
 _transport: httpx.AsyncBaseTransport | None = None
-
-
-class BakalariError(Exception):
-    """Base class: something about talking to Bakaláři didn't work."""
-
-
-class BakalariBadAddress(BakalariError):
-    """Not a usable school address (not https, not a public host, malformed)."""
-
-
-class BakalariAuthFailed(BakalariError):
-    """Wrong username/password — or the stored sign-in is no longer accepted (sign in again)."""
-
-
-class BakalariUnavailable(BakalariError):
-    """The school's server can't be reached, or answered something unexpected. Trying later may work."""
 
 
 @dataclass(frozen=True)
 class Tokens:
     access_token: str
     refresh_token: str
-
-
-@dataclass(frozen=True)
-class Homework:
-    id: str
-    subject: str
-    content: str  # cleaned teacher text (untrusted)
-    set_on: date | None
-    due_on: date | None
-    done: bool  # done / finished / closed — nothing left to prepare for
-
-
-@dataclass(frozen=True)
-class Mark:
-    id: str
-    subject: str
-    caption: str  # the topic the teacher wrote (untrusted), e.g. "Zlomky – sčítání"
-    theme: str
-    type_note: str  # e.g. "písemná práce"
-    text: str  # e.g. "3-", "82" (points)
-    marked_on: date | None
-    is_points: bool
-    max_points: float | None
 
 
 @dataclass(frozen=True)
@@ -180,29 +158,6 @@ async def check_public_host(url: str) -> None:
 
 
 # --------------------------------------------------------------------------- parsing helpers
-_TAG = re.compile(r"<[^>]{0,500}>")
-_URL = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
-_SPACE = re.compile(r"[ \t\r\f\v]+")
-_BLANK_LINES = re.compile(r"\n\s*\n+")
-
-
-def clean_text(value: Any, limit: int = 1500) -> str:
-    """Teacher-written text as plain text: entities decoded, tags and links dropped (a link says
-    nothing about the topic), whitespace tidied, control characters removed, length capped."""
-    if not isinstance(value, str):
-        return ""
-    text = html.unescape(value)
-    text = re.sub(r"(?i)<br\s*/?>|</p>|</li>", "\n", text)
-    text = _TAG.sub(" ", text)
-    text = _URL.sub(" ", text)
-    text = "".join(
-        ch for ch in text if ch == "\n" or unicodedata.category(ch)[0] != "C"
-    )
-    text = "\n".join(_SPACE.sub(" ", line).strip() for line in text.split("\n"))
-    text = _BLANK_LINES.sub("\n", text).strip()
-    return text[:limit].strip()
-
-
 def _date(value: Any) -> date | None:
     """The calendar day as the school wrote it ("2026-12-03T00:00:00+01:00" → 2026-12-03)."""
     if not isinstance(value, str) or not value:
@@ -224,18 +179,6 @@ def _name(obj: Any) -> str:
 
 def _flag(obj: dict, key: str) -> bool:
     return obj.get(key) is True
-
-
-def _number(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int | float):
-        return float(value)
-    if isinstance(value, str):
-        m = re.search(r"-?\d+(?:[.,]\d+)?", value)
-        if m:
-            return float(m.group(0).replace(",", "."))
-    return None
 
 
 def parse_homeworks(payload: Any) -> list[Homework]:
@@ -281,23 +224,10 @@ def parse_marks(payload: Any) -> list[Mark]:
                     text=clean_text(raw.get("MarkText"), 20),
                     marked_on=_date(raw.get("MarkDate")) or _date(raw.get("EditDate")),
                     is_points=_flag(raw, "IsPoints"),
-                    max_points=_number(raw.get("MaxPoints")),
+                    max_points=number(raw.get("MaxPoints")),
                 )
             )
     return out
-
-
-def is_weak(mark: Mark) -> bool:
-    """A mark worth practising after: 3 or worse on the 1–5 scale (with or without +/−), or under
-    75 % of the points (roughly where a 3 begins). Anything else — N, A, X, ?, a percentage, a mark
-    that can't be read — is not."""
-    if mark.is_points:
-        got = _number(mark.text)
-        if got is None or not mark.max_points:
-            return False
-        return got / mark.max_points < 0.75
-    m = re.fullmatch(r"\s*([1-5])\s*[-+]?\s*", mark.text)
-    return bool(m) and int(m.group(1)) >= 3
 
 
 # --------------------------------------------------------------------------- the client
@@ -335,7 +265,7 @@ class BakalariClient:
                 body = bytearray()
                 async for chunk in resp.aiter_bytes():
                     body.extend(chunk)
-                    if len(body) > _MAX_RESPONSE_BYTES:
+                    if len(body) > MAX_RESPONSE_BYTES:
                         raise BakalariUnavailable("the school's answer is far too large")
                 status_code = resp.status_code
         except httpx.HTTPError as exc:
@@ -424,7 +354,7 @@ async def _directory_get(url: str) -> Any:
         raise BakalariUnavailable("the school directory can't be reached") from exc
     if resp.status_code == 404:
         return None
-    if resp.status_code != 200 or len(resp.content) > _MAX_RESPONSE_BYTES:
+    if resp.status_code != 200 or len(resp.content) > MAX_RESPONSE_BYTES:
         raise BakalariUnavailable(f"the school directory answered {resp.status_code}")
     try:
         return resp.json()

@@ -337,7 +337,7 @@ export interface ActivityEntry {
   /** A test finished that day: correct answers out of the questions. */
   result: { correct: number; total: number } | null
   progress: SessionProgress | null
-  task: 'parent' | 'homework' | 'mark' | null
+  task: 'parent' | AssignmentOrigin | null
 }
 
 export interface TaskStats {
@@ -414,21 +414,27 @@ export interface Assignment {
   progress: SessionProgress | null
   /** A finished test: correct answers out of the questions. */
   result: { correct: number; total: number } | null
-  /** Prepared from the school's Bakaláři (new homework / a weak mark); absent or null = the parent gave it. */
+  /** Prepared from the school's system (new homework / an announced test / a weak mark); absent or null =
+   *  the parent gave it. */
   origin?: AssignmentOrigin | null
-  /** Homework: the day it is due (YYYY-MM-DD, the school's calendar day). */
+  /** Homework: the day it is due; a test: the day it takes place (YYYY-MM-DD, the school's calendar day). */
   due_on?: string | null
 }
 
-export type AssignmentOrigin = 'homework' | 'mark'
+export type AssignmentOrigin = 'homework' | 'exam' | 'mark'
+
+/** The school systems a parent can connect. */
+export type SchoolSystem = 'bakalari' | 'edookit'
 
 /** ok — reading normally; login_needed — sign in again; unreachable — the school didn't answer lately. */
 export type BakalariState = 'ok' | 'login_needed' | 'unreachable'
 
-/** GET /parent/bakalari — the learner's school Bakaláři, connected from a parent's device. */
+/** GET /parent/bakalari — the learner's school system (Bakaláři or Edookit), connected from a parent's device. */
 export interface BakalariStatus {
   connected: boolean
-  /** The school's Bakaláři host ("bakalari.zs-example.cz"). */
+  /** Which one is connected; null = none. */
+  system: SchoolSystem | null
+  /** The school's host there ("bakalari.zs-example.cz", "zs-example.edookit.net"). */
   school: string | null
   /** Its full address (to sign in again). */
   school_url: string | null
@@ -444,10 +450,11 @@ export interface BakalariStatus {
 
 /** Why an item isn't a task: next — the next read prepares it; full — the child has many open tasks;
  *  budget — the day's AI budget is used up; vague — too little to go on; unsuitable — doesn't look like
- *  something to learn; done — ticked off in Bakaláři. */
-export type BakalariHold = 'next' | 'full' | 'budget' | 'vague' | 'unsuitable' | 'done'
+ *  something to learn; other_class — not surely for this child's class, maybe a sibling's; done — ticked off
+ *  at school. */
+export type BakalariHold = 'next' | 'full' | 'budget' | 'vague' | 'unsuitable' | 'other_class' | 'done'
 
-/** Homework still ahead (or a recent weak mark) that isn't a task; the parent can prepare it by hand. */
+/** Homework or a test still ahead (or a recent weak mark) that isn't a task; the parent can prepare it by hand. */
 export interface BakalariWaiting {
   /** Opaque; handed back to `parentAssign`. */
   key: string
@@ -456,7 +463,7 @@ export interface BakalariWaiting {
   /** What the teacher wrote (plain text). */
   text: string
   mode: Mode
-  /** Homework: the day it is due (YYYY-MM-DD). */
+  /** Homework: the day it is due; a test: the day it takes place (YYYY-MM-DD). */
   due_on: string | null
   hold: BakalariHold
 }

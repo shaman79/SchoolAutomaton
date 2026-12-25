@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     # Admin login: failed attempts per minute (per IP and per username) before an escalating lockout.
     admin_login_fail_limit: int = Field(default=5, alias="SA_ADMIN_LOGIN_FAIL_LIMIT")
 
-    # ---- Bakaláři (services/bakalari_service.py) ----
+    # ---- The school's system: Bakaláři, Edookit (services/bakalari_service.py) ----
     # How often each connected learner's homework and marks are read (minutes); 0 turns the
     # background sync off ("Sync now" still works).
     bakalari_sync_minutes: int = Field(default=180, alias="SA_BAKALARI_SYNC_MINUTES")

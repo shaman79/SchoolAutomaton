@@ -6,7 +6,7 @@
  * child's home screen: a question with suggestions that refine the text (clarify), a friendly
  * redirect (refuse), or the support card (crisis).
  *
- * Opened for a school assignment from Bakaláři (`prefill` with the item), the teacher's text is
+ * Opened for a school assignment (`prefill` with the item), the teacher's text is
  * filled in to check or complete; the server then goes ahead even when it is brief. Mobile-first,
  * WCAG 2.2 AA.
  */
@@ -21,7 +21,7 @@ import { useReducedMotion } from '@/composables/useReducedMotion'
 import { api } from '@/lib/api'
 import { ApiError } from '@/lib/apiError'
 import { parentErrorKey } from '@/lib/errors'
-import { dueLabel } from '@/lib/format'
+import { dueLabel, examLabel } from '@/lib/format'
 import { MAX_PROMPT_CHARS } from '@/lib/limits'
 import type { Assignment, BakalariWaiting, Decision, Mode } from '@/types/session'
 
@@ -49,7 +49,10 @@ const uid = Math.random().toString(36).slice(2, 8)
 
 /** A longer teacher's text is shown whole, not through a two-line slot. */
 const rows = computed(() => (text.value.length > 90 || text.value.includes('\n') ? 5 : 2))
-const itemWhen = computed(() => dueLabel(item.value?.due_on))
+const itemWhen = computed(() => {
+  if (item.value?.kind !== 'exam') return dueLabel(item.value?.due_on)
+  return t('parent.bakalari.item_exam', { when: examLabel(item.value.due_on) }).trim()
+})
 
 /** Open with a suggestion (e.g. a topic worth practising) — the parent can still edit it. `from`: the
  *  school assignment it prepares. */

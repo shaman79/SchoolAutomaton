@@ -1,5 +1,5 @@
 /**
- * The school's Bakaláři on the parent's device: connect (find the school, sign in — the password is
+ * The child's school system (Bakaláři or Edookit) on the parent's device: connect (find the school, sign in — the password is
  * never kept in the form after a try), see it being read and when it was, sign in again when the
  * school stops accepting it, disconnect only after an inline "are you sure" — and what was read but
  * isn't a task, with why, to be prepared by hand.
@@ -30,12 +30,15 @@ import { clearToasts, stubDom } from '@/views/__tests__/fixtures'
 const mocked = api as unknown as Record<string, Mock>
 const t = i18n.global.t
 const OFF: BakalariStatus = {
-  connected: false, school: null, school_url: null, state: null, syncing: false, last_ok_at: null,
+  connected: false, system: null, school: null, school_url: null, state: null, syncing: false, last_ok_at: null,
   prepared: 0, waiting: null,
 }
 const ON: BakalariStatus = {
-  connected: true, school: 'bakalari.zs-example.cz', school_url: 'https://bakalari.zs-example.cz',
+  connected: true, system: 'bakalari', school: 'bakalari.zs-example.cz', school_url: 'https://bakalari.zs-example.cz',
   state: 'ok', syncing: false, last_ok_at: new Date().toISOString(), prepared: 3, waiting: [],
+}
+const EDOOKIT: BakalariStatus = {
+  ...ON, system: 'edookit', school: 'zs-example.edookit.net', school_url: 'https://zs-example.edookit.net',
 }
 function item(over: Partial<BakalariWaiting> = {}): BakalariWaiting {
   return { key: 'homework:aa', kind: 'homework', subject: 'Fyzika', text: 'Písemka', mode: 'test', due_on: null, hold: 'vague', ...over }
@@ -81,7 +84,7 @@ it('finds the school, signs in, and shows it being read until it is done', async
   await w.find('form').trigger('submit')
   await flushPromises()
   expect(mocked.parentBakalariConnect).toHaveBeenCalledWith('ABCDE-FGHJK', {
-    school_url: 'https://bakalari.zs-example.cz', username: 'jana', password: 'heslo',
+    system: 'bakalari', school_url: 'https://bakalari.zs-example.cz', username: 'jana', password: 'heslo',
   })
   expect(w.find('form').exists()).toBe(false)
   expect(w.text()).toContain(t('parent.bakalari.syncing'))
@@ -200,4 +203,87 @@ it('reads again by itself when nothing is known of the last read', async () => {
     ;(await render()).unmount()
   }
   expect(mocked.parentBakalariSync).toHaveBeenCalledTimes(1)
+})
+
+it('connects Edookit by the address alone, and speaks about Edookit from then on', async () => {
+  mocked.parentBakalari.mockResolvedValue(OFF)
+  mocked.parentBakalariConnect.mockResolvedValue(EDOOKIT)
+  const w = await render()
+  expect(w.find('h2').text()).toBe(t('parent.bakalari.title_choose'))
+  await button(w, t('parent.edookit.connect'))!.trigger('click')
+  await flushPromises()
+  expect(w.find('h2').text()).toBe('Edookit')
+  // No directory of schools to search: straight to the address. A bare name is fine, so not type="url".
+  expect(w.find('input[autocomplete="address-level2"]').exists()).toBe(false)
+  expect(button(w, t('parent.bakalari.find_school'))).toBeUndefined()
+  const address = w.find('input[autocomplete="url"]')
+  expect(address.attributes('type')).toBe('text')
+  expect(document.activeElement).toBe(address.element)
+  expect(w.text()).toContain(t('parent.edookit.username_hint'))
+  expect(w.text()).toContain(t('parent.edookit.privacy'))
+
+  await address.setValue('zs-example')
+  await w.find('input[autocomplete="username"]').setValue('jana')
+  await w.find('input[type="password"]').setValue('heslo')
+  await w.find('form').trigger('submit')
+  await flushPromises()
+  expect(mocked.parentBakalariConnect).toHaveBeenCalledWith('ABCDE-FGHJK', {
+    system: 'edookit', school_url: 'zs-example', username: 'jana', password: 'heslo',
+  })
+  expect(w.find('h2').text()).toBe('Edookit')
+  await button(w, t('parent.bakalari.disconnect'))!.trigger('click')
+  expect(w.text()).toContain(t('parent.edookit.disconnect_confirm'))
+
+  // Disconnected: either system can be connected again, each with its own form.
+  await button(w, t('parent.bakalari.disconnect'))!.trigger('click')
+  await flushPromises()
+  expect(w.find('h2').text()).toBe(t('parent.bakalari.title_choose'))
+  await button(w, t('parent.bakalari.connect'))!.trigger('click')
+  expect(w.find('input[autocomplete="address-level2"]').exists()).toBe(true)
+  expect((w.find('input[autocomplete="username"]').element as HTMLInputElement).value).toBe('')
+})
+
+it('an ended Edookit sign-in is renewed for the same school; what went wrong is said in its words', async () => {
+  mocked.parentBakalari.mockResolvedValue({ ...EDOOKIT, state: 'login_needed' })
+  const w = await render()
+  expect(w.text()).toContain(t('parent.edookit.login_needed'))
+  await button(w, t('parent.bakalari.relogin'))!.trigger('click')
+  await flushPromises()
+  expect(w.find('.sa-bak__school-name').text()).toBe('zs-example.edookit.net')
+  for (const [detail, key] of [
+    ['bakalari_login_failed', 'parent.edookit.err.login_failed'],
+    ['bakalari_extra_step', 'parent.bakalari.err.extra_step'],
+    ['bakalari_unreachable', 'parent.edookit.err.unreachable'],
+  ]) {
+    mocked.parentBakalariConnect.mockRejectedValueOnce(new ApiError(400, 'x', undefined, detail))
+    await w.find('input[autocomplete="username"]').setValue('jana')
+    await w.find('input[type="password"]').setValue('heslo')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('[role="alert"]').text()).toBe(t(key))
+  }
+  expect(mocked.parentBakalariConnect).toHaveBeenLastCalledWith('ABCDE-FGHJK', {
+    system: 'edookit', school_url: 'https://zs-example.edookit.net', username: 'jana', password: 'heslo',
+  })
+  // Another school: the address again, not Bakaláři's search by town.
+  await button(w, t('parent.bakalari.change_school'))!.trigger('click')
+  await flushPromises()
+  expect(document.activeElement).toBe(w.find('input[autocomplete="url"]').element)
+})
+
+it("shows a test at school, and what is probably a sibling's — both can be prepared by hand", async () => {
+  const day = new Date()
+  day.setDate(day.getDate() + 1)
+  const tomorrow = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+  const exam = item({ key: 'exam:aa', kind: 'exam', due_on: tomorrow, hold: 'other_class' })
+  mocked.parentBakalari.mockResolvedValue({ ...EDOOKIT, waiting: [exam, item({ key: 'homework:bb', hold: 'done' })] })
+  const w = await render()
+  const row = w.find('[data-group="waiting"] [data-hold="other_class"]')
+  expect(row.find('.sa-bak__item-title').text()).toContain('Fyzika · test tomorrow')
+  expect(row.text()).toContain(t('parent.bakalari.hold.other_class'))
+  await row.find('button').trigger('click')
+  expect(w.emitted('prepare')).toEqual([[exam]])
+  const aside = w.find('[data-group="aside"]')
+  expect(aside.find('summary').text()).toBe(t('parent.edookit.group_aside', { n: 1 }))
+  expect(aside.text()).toContain(t('parent.edookit.hold.done'))
 })

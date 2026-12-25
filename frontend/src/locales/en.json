@@ -716,7 +716,8 @@
     },
     "task_from": {
       "parent": "task from a parent",
-      "homework": "homework from Bakaláři",
+      "homework": "homework from school",
+      "exam": "getting ready for a test",
       "mark": "practice after a mark"
     },
     "tasks_title": "Tasks",
@@ -854,9 +855,10 @@
     "settings_hint_other": "Follow a child from this device and give them lessons and quizzes.",
     "bakalari": {
       "title": "Bakaláři",
-      "intro": "Connect the school's Bakaláři and new homework turns into lessons or quizzes by itself. A mark of 3 or worse brings a practice quiz.",
+      "title_choose": "Bakaláři or Edookit",
+      "intro": "Connect the school's Bakaláři or Edookit and new homework turns into lessons or quizzes by itself. A mark of 3 or worse brings a practice quiz.",
       "connect": "Connect Bakaláři",
-      "load_error": "Couldn't load the Bakaláři status.",
+      "load_error": "Couldn't load the connection to the school.",
       "school_label": "School",
       "town_label": "Town where the school is",
       "town_placeholder": "e.g. Plzeň",
@@ -887,6 +889,7 @@
       "group_waiting": "Not prepared yet ({n})",
       "group_aside": "Other items from Bakaláři ({n})",
       "item_mark": "weaker mark",
+      "item_exam": "test {when}",
       "item_no_subject": "Subject not given",
       "item_no_text": "The teacher wrote nothing with it.",
       "prepare": "Prepare",
@@ -897,9 +900,10 @@
         "budget": "Waiting: today's limit for new lessons is used up. It will be prepared tomorrow.",
         "vague": "Not prepared by itself: the topic isn't clear.",
         "unsuitable": "Not prepared by itself: it doesn't look like something to learn.",
+        "other_class": "Not prepared by itself: we can't tell it's for this child. It may be a sibling's.",
         "done": "Ticked off as done in Bakaláři."
       },
-      "compose_from": "From Bakaláři: {subject}",
+      "compose_from": "From school: {subject}",
       "compose_hint": "You can edit or add to the teacher's text.",
       "compose_vague": "The topic isn't clear. Add it if you know it — otherwise a general review of the subject is prepared.",
       "already_prepared": "This one is already among the tasks.",
@@ -907,13 +911,40 @@
       "disconnect": "Disconnect",
       "disconnect_confirm": "Disconnect Bakaláři? Tasks already prepared stay; no new ones will be added.",
       "disconnected": "Bakaláři is disconnected.",
-      "from_homework": "From Bakaláři · homework",
-      "from_homework_due": "From Bakaláři · homework {when}",
-      "from_mark": "From Bakaláři · practice after a weaker mark",
+      "from_homework": "From school · homework",
+      "from_homework_due": "From school · homework {when}",
+      "from_exam": "From school · getting ready for a test",
+      "from_exam_due": "From school · getting ready for a test {when}",
+      "from_mark": "From school · practice after a weaker mark",
       "err": {
         "login_failed": "The username or password doesn't match. Please check them.",
         "bad_address": "That doesn't look like a school's Bakaláři address. Please check it — it starts with https://.",
+        "extra_step": "The account asks for one more step when signing in (such as two-factor), and we can't do that yet.",
         "unreachable": "The school's Bakaláři isn't answering. Check the address, or try again later."
+      }
+    },
+    "edookit": {
+      "title": "Edookit",
+      "connect": "Connect Edookit",
+      "url_label": "The school's Edookit address",
+      "url_hint": "You'll see it in the browser when you sign in to Edookit, e.g. https://skola.edookit.net.",
+      "username": "Edookit (Plus4U) username",
+      "username_hint": "The username and password you type on Edookit's sign-in page; Google and Microsoft accounts don't work here. More than one child at the school? Sign in with this child's own account — a parent's account shows all the children's homework together.",
+      "privacy": "The password is used for this one sign-in only and never stored — we keep only the sign-in key Edookit hands out. It lasts about 30 days, then we'll ask you to sign in again. The AI reads homework and test descriptions and a mark's topic to prepare a lesson; the text itself and the marks aren't stored.",
+      "connected_toast": "Connected. Reading homework, tests and marks…",
+      "syncing": "Reading homework, tests and marks…",
+      "unreachable": "Not everything could be read from the school's Edookit right now. We'll try again by ourselves in a few hours.",
+      "login_needed": "The Edookit sign-in lasts about 30 days and has now ended. Please sign in again.",
+      "group_aside": "Other items from Edookit ({n})",
+      "hold": {
+        "done": "Ticked off as done in Edookit."
+      },
+      "disconnect_confirm": "Disconnect Edookit? Tasks already prepared stay; no new ones will be added.",
+      "disconnected": "Edookit is disconnected.",
+      "err": {
+        "login_failed": "The username or password doesn't match, or the account doesn't belong to this school's Edookit. Please check them.",
+        "bad_address": "We found no school's Edookit at that address. Please check it — it looks like https://skola.edookit.net.",
+        "unreachable": "Signing in to Edookit isn't working right now. Please try again later."
       }
     },
     "mail": {
@@ -962,6 +993,19 @@
       "thu": "due Thursday",
       "fri": "due Friday",
       "sat": "due Saturday"
+    },
+    "exam_due": "Test {when}",
+    "exam_today": "today",
+    "exam_tomorrow": "tomorrow",
+    "exam_on": "on {day}",
+    "exam_weekday": {
+      "sun": "on Sunday",
+      "mon": "on Monday",
+      "tue": "on Tuesday",
+      "wed": "on Wednesday",
+      "thu": "on Thursday",
+      "fri": "on Friday",
+      "sat": "on Saturday"
     },
     "finish": "Mark as finished: {title}",
     "finish_confirm": "Mark “{title}” as finished?",
