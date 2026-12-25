@@ -935,7 +935,7 @@
       "privacy": "Heslo použijeme jen k tomuto jednomu přihlášení a neukládáme ho — uložíme jen přihlašovací klíč, který Edookit vydá. Platí asi 30 dní, pak vás požádáme o nové přihlášení. Zadání úkolů, písemek a téma známky přečte AI, aby připravila lekci; samotný text ani známky neukládáme.",
       "connected_toast": "Propojeno. Načítám úkoly, písemky a známky…",
       "syncing": "Načítám úkoly, písemky a známky…",
-      "unreachable": "Edookit školy se teď nepodařilo přečíst. Zkusíme to sami znovu za pár hodin.",
+      "unreachable": "Z Edookitu školy se teď nepodařilo načíst všechno. Zkusíme to sami znovu za pár hodin.",
       "login_needed": "Přihlášení do Edookitu platí asi 30 dní a teď skončilo. Přihlaste se prosím znovu.",
       "group_aside": "Ostatní z Edookitu ({n})",
       "hold": {

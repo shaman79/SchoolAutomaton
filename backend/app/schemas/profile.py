@@ -181,7 +181,7 @@ class ActivityEntry(AppModel):
 
 class TaskStats(AppModel):
     """Tasks (§4 #15) for the overview. ``given``/``done``: given in the period, and how many of
-    those are done; ``open``: not done now; ``overdue``: open and past their due day."""
+    those are done; ``open``: not done now; ``overdue``: homework open and past its due day."""
 
     given: int = 0
     done: int = 0

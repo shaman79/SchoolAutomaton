@@ -933,7 +933,7 @@
       "privacy": "The password is used for this one sign-in only and never stored — we keep only the sign-in key Edookit hands out. It lasts about 30 days, then we'll ask you to sign in again. The AI reads homework and test descriptions and a mark's topic to prepare a lesson; the text itself and the marks aren't stored.",
       "connected_toast": "Connected. Reading homework, tests and marks…",
       "syncing": "Reading homework, tests and marks…",
-      "unreachable": "The school's Edookit couldn't be read right now. We'll try again by ourselves in a few hours.",
+      "unreachable": "Not everything could be read from the school's Edookit right now. We'll try again by ourselves in a few hours.",
       "login_needed": "The Edookit sign-in lasts about 30 days and has now ended. Please sign in again.",
       "group_aside": "Other items from Edookit ({n})",
       "hold": {

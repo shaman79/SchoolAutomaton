@@ -301,7 +301,12 @@ async def task_stats(db: AsyncSession, profile: Profile, since: datetime, now: d
         done=sum(1 for v in given if v.status == "done"),
         open=len(open_now),
         overdue=sorted(
-            (v for v in open_now if v.due_on is not None and v.due_on < today), key=lambda v: v.due_on
+            (
+                v for v in open_now
+                # A test at school that took place is over, not late: nothing is left to hand in.
+                if v.due_on is not None and v.due_on < today and v.origin != "exam"
+            ),
+            key=lambda v: v.due_on,
         ),
     )
 

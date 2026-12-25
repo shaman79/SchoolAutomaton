@@ -36,6 +36,10 @@ class SchoolUnavailable(SchoolError):
     """The school's server can't be reached, or answered something unexpected. Trying later may work."""
 
 
+class SchoolPartOff(SchoolUnavailable):
+    """The school doesn't use this part of its system (no such page, or not for this account)."""
+
+
 @dataclass(frozen=True)
 class Homework:
     id: str

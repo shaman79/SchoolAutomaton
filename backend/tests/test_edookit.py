@@ -129,6 +129,7 @@ class FakeEdookit:
         self.password_answer: httpx.Response | None = None
         self.knows_account = True
         self.down = False
+        self.maintenance = False  # the school's own pages, once Plus4U has let the parent in
         self.requests: list[httpx.Request] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -175,6 +176,8 @@ class FakeEdookit:
         if path == "/user/login":
             return httpx.Response(200, text='<script>x = {uu_app_oidc_providers_oidcg02_client_id: "c1"}</script>',
                                   headers={"Set-Cookie": "PHPSESSID=new; Path=/"})
+        if self.maintenance:
+            return httpx.Response(503, text="údržba")
         if path == "/user/oidc-login-callback":
             assert parse_qs(urlsplit(str(request.url)).query)["code"] == ["X"]
             return httpx.Response(302, headers={"Location": "/overview/updates" if self.knows_account else "/user/login"})
@@ -237,6 +240,22 @@ def test_only_a_school_s_edookit_is_ever_called(typed):
         edookit.normalize_school(typed)
 
 
+async def _refresh(stored: str, client: edookit.EdookitClient | None = None) -> str:
+    """Renew the sign-in; what was handed over to store."""
+    kept: list[str] = []
+
+    async def keep(renewed: str) -> None:
+        kept.append(renewed)
+
+    if client is not None:
+        await client.refresh(stored, keep)
+    else:
+        async with edookit.EdookitClient(SCHOOL) as ek:
+            await ek.refresh(stored, keep)
+    (renewed,) = kept
+    return renewed
+
+
 async def test_sign_in_then_renewal_without_the_password(school):
     async with edookit.EdookitClient(SCHOOL) as ek:
         stored = await ek.login(USER, PASSWORD)
@@ -244,7 +263,7 @@ async def test_sign_in_then_renewal_without_the_password(school):
     school.session = None
     school.requests.clear()
     async with edookit.EdookitClient(SCHOOL) as ek:
-        renewed = await ek.refresh(stored)
+        renewed = await _refresh(stored, ek)
         assert await ek.homeworks(date(2026, 11, 6)) == []
     assert renewed != stored and not any(r.method == "POST" for r in school.requests)
 
@@ -281,21 +300,17 @@ async def test_only_plus4u_saying_so_ends_the_sign_in(school):
     async with edookit.EdookitClient(SCHOOL) as ek:
         stored = await ek.login(USER, PASSWORD)
 
-    async def refresh(token=stored):
-        async with edookit.EdookitClient(SCHOOL) as ek:
-            return await ek.refresh(token)
-
     school.silent_error = "temporarily_unavailable"
     with pytest.raises(SchoolUnavailable):
-        await refresh()
+        await _refresh(stored)
     school.silent_error = "login_required"
     with pytest.raises(SchoolAuthFailed):
-        await refresh()
+        await _refresh(stored)
     school.silent_error, school.remembered = None, 99  # forgotten: Plus4U shows its sign-in page
     with pytest.raises(SchoolAuthFailed):
-        await refresh()
+        await _refresh(stored)
     with pytest.raises(SchoolAuthFailed):
-        await refresh("nesmysl")
+        await _refresh("nesmysl")
 
 
 # --------------------------------------------------------------------------- the pages
@@ -328,6 +343,13 @@ def test_exams_and_marks_are_read():
     assert (weak.subject, weak.caption, weak.text, weak.marked_on) == (
         "Český jazyk", "Vyjmenovaná slova", "3-", date(2026, 12, 18))
     assert is_weak(weak) and not is_weak(verbal) and weak.class_year == 6
+
+
+def test_a_test_entered_long_before_is_this_year_s():
+    """The portal leaves out the current year — also for a test entered in the last one."""
+    row = _exam(7, "Zlomky", "", date(2027, 5, 10), created="Čt 10.&thinsp;9.&thinsp;2026, <span>10:00</span>")
+    (exam,) = edookit.parse_exams(exams_page(row), date(2027, 4, 28), HOST)
+    assert (exam.set_on, exam.due_on) == (date(2026, 9, 10), date(2027, 5, 10))
 
 
 def test_a_changed_page_is_trouble_not_an_empty_list():
@@ -412,11 +434,23 @@ async def test_a_sibling_s_homework_waits_for_the_parent(client, school, sanitiz
 @pytest.mark.parametrize(
     ("years", "school_year", "own"),
     [({6}, 6, 6), ({6, 1}, 6, 6), ({1}, 10, 1), ({1, 6}, None, None), ({6}, None, 6), ({3}, 6, None),
-     ({1, 3}, 8, None), ({2, 9}, 9, 9)],
+     ({1, 5}, 10, None), ({2, 9}, 9, 9), ({1}, 6, None), ({4}, 9, None), (set(), 6, None)],
 )
 def test_which_class_is_the_learner_s(years, school_year, own):
-    """Also a grammar school's: its 1.A can be the tenth school year. In doubt, none is."""
+    """A secondary school's 1.A can be the tenth school year; a first grader's class is never taken for a
+    sixth grader's. In doubt, none is."""
     assert bakalari_service._own_class_year(years, school_year) == own
+
+
+async def test_labels_without_a_class_leave_everything_to_the_parent(client, school, sanitizer, generations):  # noqa: F811
+    when = f"do {_d(bakalari_service.school_today() + timedelta(days=2))}"
+    school.pages["/assignments/"] = homework_page(
+        _row(1, "Domácí úkol", "Zlomky", when, course="M - Prima A"),
+        _row(2, "Domácí úkol", "Rovnice", when, course="M - Kvarta A"),
+    )
+    code, _ = await _connected(client)
+    assert sanitizer.prompts == []
+    assert [w["hold"] for w in (await _status(client, code))["waiting"]] == ["other_class"] * 2
 
 
 async def test_connecting_says_what_is_wrong(client, school):
@@ -452,13 +486,29 @@ async def test_an_outage_is_tried_again_and_an_ended_sign_in_told(client, school
     await bakalari_service.sync_now(pid)
     assert (await _status(client, code))["state"] == "unreachable" and sent == []
     school.down = False
-    # One page that changed doesn't stop the others; all of them do.
-    school.pages["/exams/"] = "<html>jinak</html>"
+    # Plus4U has handed out a new sign-in, then the school's own pages fail: the new one is kept.
+    school.maintenance = True
+    await bakalari_service.sync_now(pid)
+    assert (await _status(client, code))["state"] == "unreachable" and sent == []
+    school.maintenance = False
     await bakalari_service.sync_now(pid)
     assert (await _status(client, code))["state"] == "ok"
-    school.pages = dict.fromkeys(school.pages, "<html>jinak</html>")
+
+    # A module the school doesn't use is no trouble. A page that changed is: the parent is told, and
+    # what could be read still counts.
+    exams = school.pages.pop("/exams/")
     await bakalari_service.sync_now(pid)
-    assert (await _status(client, code))["state"] == "unreachable"
+    assert (await _status(client, code))["state"] == "ok"
+    ok_at = (await _status(client, code))["last_ok_at"]
+    school.pages["/exams/"] = "<html>jinak</html>"
+    soon = bakalari_service.school_today() + timedelta(days=2)
+    school.pages["/assignments/"] = homework_page(_row(1, "Domácí úkol", "Zlomky", f"do {_d(soon)}"))
+    await bakalari_service.sync_now(pid)
+    status = await _status(client, code)
+    assert (status["state"], status["last_ok_at"], status["prepared"]) == ("unreachable", ok_at, 1)
+    school.pages["/exams/"] = exams
+    await bakalari_service.sync_now(pid)
+    assert (await _status(client, code))["state"] == "ok"
 
     school.remembered = 99
     await bakalari_service.sync_now(pid)

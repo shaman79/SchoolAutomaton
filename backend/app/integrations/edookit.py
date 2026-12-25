@@ -27,7 +27,7 @@ import asyncio
 import json
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import date, timedelta
 from http.cookiejar import Cookie
 from typing import Any
@@ -43,6 +43,7 @@ from .school import (
     SchoolAuthFailed,
     SchoolBadAddress,
     SchoolExtraStep,
+    SchoolPartOff,
     SchoolUnavailable,
     clean_text,
 )
@@ -105,7 +106,7 @@ def _query(url: str) -> dict[str, str]:
 # --------------------------------------------------------------------------- the client
 class EdookitClient:
     """One conversation with one school's Edookit. Use as ``async with EdookitClient(url) as ek``.
-    ``login`` or ``refresh`` first; both return what to store for the next ``refresh``."""
+    ``login`` or ``refresh`` first; both hand over what to store for the next ``refresh``."""
 
     def __init__(self, school: str) -> None:
         self.base = normalize_school(school)
@@ -228,10 +229,12 @@ class EdookitClient:
             raise SchoolAuthFailed("the school's Edookit doesn't know this account")
         return self._dump()
 
-    async def refresh(self, stored: str) -> str:
-        """Sign in again from what ``login`` or the last ``refresh`` returned, without the password.
-        ``SchoolAuthFailed`` only when Plus4U says a real sign-in is needed; any other trouble is
-        ``SchoolUnavailable`` (tried again later) — an outage must not cost the parent a sign-in."""
+    async def refresh(self, stored: str, keep: Callable[[str], Awaitable[None]]) -> None:
+        """Sign in again from what ``login`` or the last ``refresh`` handed over, without the password.
+        ``keep`` stores the renewed sign-in — before the school is visited: Plus4U may have used up the
+        old one, and trouble at the school must not lose the new. ``SchoolAuthFailed`` only when Plus4U
+        says a real sign-in is needed; any other trouble is ``SchoolUnavailable`` (tried again later) — an
+        outage must not cost the parent a sign-in."""
         self._load(stored)
         status_code, target, _ = await self._authorize(silent=True)
         if not target:
@@ -242,9 +245,9 @@ class EdookitClient:
             raise SchoolAuthFailed("the Plus4U sign-in has expired")
         if "code" not in answer or "error" in answer:
             raise SchoolUnavailable(f"Plus4U's renewal failed ({answer.get('error', status_code)})")
+        await keep(self._dump())
         if not await self._finish(target):
             raise SchoolUnavailable("the school's Edookit didn't take the renewed sign-in")
-        return self._dump()
 
     # ---- what is stored: Plus4U's cookies only (Edookit's own session is made anew every time)
     def _dump(self) -> str:
@@ -276,6 +279,8 @@ class EdookitClient:
     # ---- reading
     async def _page[T](self, path: str, parse: Callable[[str], T]) -> T:
         status_code, page, _ = await self._send("GET", f"{self.base}{path}")
+        if status_code in (403, 404):
+            raise SchoolPartOff(f"{path} answered {status_code}")
         if status_code != 200:
             raise SchoolUnavailable(f"{path} answered {status_code}")
         if "/user/login" in page and "/user/logout" not in page:
@@ -330,15 +335,15 @@ def _first(node: Any, path: str) -> Any:
     return found[0] if found else None
 
 
-def _day(text: str, today: date, *, after: date | None = None, near: date | None = None) -> date | None:
+def _day(text: str, today: date, *, after: date | None = None) -> date | None:
     """The first day in the text. Without a year: the first such day on or after ``after`` (homework is
-    never due before it was set), else the one closest to ``near`` (or today)."""
+    never due before it was set), else the one closest to today."""
     m = _DAY.search(text)
     if m is None:
         return None
     if m["word"]:
         return today + timedelta(days=_WORDS[m["word"].lower()])
-    anchor = after or near or today
+    anchor = after or today
     years = [int(m["year"])] if m["year"] else [anchor.year - 1, anchor.year, anchor.year + 1]
     days = []
     for year in years:
@@ -417,7 +422,7 @@ def _assignment(row: Any, today: date, host: str, kind: str) -> Homework | None:
 
     percent = _PERCENT.search(_text(_first(row, f"./li[{_has('c3')}]")))
     if kind == "exam":
-        due_on, done = _day(when, today, near=set_on), False  # may be entered after it took place
+        due_on, done = _day(when, today), False  # may be entered long before it, or after it took place
     else:
         due_on = _day(when, today, after=set_on)
         done = int(percent[1]) >= 100 if percent else "incomplete" not in (row.get("class") or "").split()

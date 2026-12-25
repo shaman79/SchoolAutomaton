@@ -17,8 +17,8 @@ back.
 
 The username and password are used once, to sign in; only what continues that sign-in is kept
 (encrypted: a refresh token, or Plus4U's cookies), and each sync swaps it for the new one it gets.
-When the school stops accepting it, the connection waits for the parent to sign in again (``login_needed``; their confirmed addresses get an email
-saying so, services/parent_mail_service.py).
+When the school stops accepting it, the connection waits for the parent to sign in again
+(``login_needed``; their confirmed addresses get an email saying so, services/parent_mail_service.py).
 
 Nothing here holds a database connection while the school's server or a model is answering."""
 
@@ -50,6 +50,7 @@ from ..integrations.school import (
     Mark,
     SchoolAuthFailed,
     SchoolError,
+    SchoolPartOff,
     SchoolUnavailable,
     is_weak,
 )
@@ -240,9 +241,11 @@ def mark_candidates(marks: list[Mark], today: date) -> list[Candidate]:
     return out
 
 
-# A class's year in a multi-year grammar school or upper-secondary school counts from its first one:
-# "1.A" is the 6th school year (eight-year), the 8th (six-year) or the 10th (four-year).
+# A secondary school counts its classes from its own first year: "1.A" is the 6th school year (an
+# eight-year grammar school), the 8th (a six-year one) or the 10th.
 _CLASS_YEAR_OFFSETS = (5, 7, 9)
+# Up to the 9th school year a lower class is more likely a younger sibling's at the same primary school.
+_FIRST_SECONDARY_YEAR = 10
 
 
 def _own_class_year(years: set[int], school_year: int | None) -> int | None:
@@ -251,6 +254,8 @@ def _own_class_year(years: set[int], school_year: int | None) -> int | None:
         return next(iter(years)) if len(years) == 1 else None
     if school_year in years:
         return school_year
+    if school_year < _FIRST_SECONDARY_YEAR:
+        return None
     fits = [year for year in years if school_year - year in _CLASS_YEAR_OFFSETS]
     return fits[0] if len(fits) == 1 else None
 
@@ -260,11 +265,9 @@ def mark_other_classes(
 ) -> list[Candidate]:
     """A parent's Edookit account shows the homework of all their children together, with nothing but
     the class to tell them apart. So a learner is only given by itself what is for their own class;
-    the rest waits for the parent. ``years``: every class year in the read, also of old items. An item
-    without a class is the learner's only when a single class is in sight. (Bakaláři names no class,
-    and an account there is one pupil's.)"""
-    if not years:
-        return candidates
+    the rest — everything, when no class can be read — waits for the parent. ``years``: every class year
+    in the read, also of old items. An item without a class is the learner's only when theirs is the
+    single class in sight. (Not for Bakaláři: an account there is one pupil's.)"""
     own = _own_class_year(years, school_year)
     return [
         replace(c, other_class=c.class_year != own if c.class_year else own is None or len(years) > 1)
@@ -552,9 +555,11 @@ class _Replaced(Exception):
 _Keep = Callable[[str], Awaitable[None]]
 
 
-async def _read_parts(*parts: Callable[[], Awaitable[list]]) -> list[list]:
-    """Read each part; one module may be switched off at a school (it reads as empty), but none
-    answering is trouble."""
+async def _read_parts(
+    *parts: Callable[[], Awaitable[list]],
+) -> tuple[list[list], list[SchoolUnavailable]]:
+    """Read each part: (what each brought, what went wrong). One module may be switched off at a school
+    (it reads as empty), but none answering is trouble."""
     results: list[list] = []
     failures: list[SchoolUnavailable] = []
     for part in parts:
@@ -566,34 +571,37 @@ async def _read_parts(*parts: Callable[[], Awaitable[list]]) -> list[list]:
             results.append([])
     if len(failures) == len(parts):
         raise failures[0]
-    return results
+    return results, failures
 
 
-async def _read_bakalari(
-    url: str, token: str, keep: _Keep, today: date
-) -> tuple[list[Homework], list[Mark]]:
+# (homework and exams, marks, whether all there is could be read)
+_Read = tuple[list[Homework], list[Mark], bool]
+
+
+async def _read_bakalari(url: str, token: str, keep: _Keep, today: date) -> _Read:
     async with bakalari.BakalariClient(url) as bk:
         tokens = await bk.refresh(token)
         await keep(tokens.refresh_token)
         access = tokens.access_token
-        homeworks, marks = await _read_parts(
+        # Whether a module is switched off or just not answering can't be told here.
+        (homeworks, marks), _ = await _read_parts(
             lambda: bk.homeworks(access, today - HOMEWORK_BACK, today + HOMEWORK_AHEAD),
             lambda: bk.marks(access),
         )
-    return homeworks, marks
+    return homeworks, marks, True
 
 
-async def _read_edookit(
-    url: str, token: str, keep: _Keep, today: date
-) -> tuple[list[Homework], list[Mark]]:
+async def _read_edookit(url: str, token: str, keep: _Keep, today: date) -> _Read:
     async with edookit.EdookitClient(url) as ek:
-        await keep(await ek.refresh(token))
-        homeworks, exams, marks = await _read_parts(
+        await ek.refresh(token, keep)
+        (homeworks, exams, marks), failures = await _read_parts(
             lambda: ek.homeworks(today), lambda: ek.exams(today), lambda: ek.marks(today)
         )
     # Edookit lists everything ahead; what is far off can wait (Bakaláři is asked for the same window).
     until = today + HOMEWORK_AHEAD
-    return [h for h in homeworks + exams if h.due_on is None or h.due_on <= until], marks
+    ahead = [h for h in homeworks + exams if h.due_on is None or h.due_on <= until]
+    # A page that changed must not pass for "no homework": the parent is told (what could be read counts).
+    return ahead, marks, all(isinstance(failure, SchoolPartOff) for failure in failures)
 
 
 async def _sync(profile_id: int) -> list[BackgroundTasks]:
@@ -622,7 +630,7 @@ async def _sync(profile_id: int) -> list[BackgroundTasks]:
 
     read = _read_edookit if system == "edookit" else _read_bakalari
     try:
-        homeworks, marks = await read(url, token, keep, today)
+        homeworks, marks, complete = await read(url, token, keep, today)
     except _Replaced:
         return []
     except SchoolAuthFailed:
@@ -635,14 +643,16 @@ async def _sync(profile_id: int) -> list[BackgroundTasks]:
         await _update_link(profile_id, cipher, last_error="unreachable", last_sync_at=now)
         return []
 
-    candidates = mark_other_classes(
-        homework_candidates(homeworks, today) + mark_candidates(marks, today),
-        {y for y in [*(h.class_year for h in homeworks), *(m.class_year for m in marks)] if y},
-        school_year,
-    )
+    candidates = homework_candidates(homeworks, today) + mark_candidates(marks, today)
+    if system == "edookit":
+        years = {y for y in [*(h.class_year for h in homeworks), *(m.class_year for m in marks)] if y}
+        candidates = mark_other_classes(candidates, years, school_year)
     _last_read[profile_id] = candidates
     generations = await _prepare_new(profile_id, candidates)
-    still = await _update_link(profile_id, cipher, last_error=None, last_sync_at=now, last_ok_at=now)
+    if complete:
+        still = await _update_link(profile_id, cipher, last_error=None, last_sync_at=now, last_ok_at=now)
+    else:
+        still = await _update_link(profile_id, cipher, last_error="unreachable", last_sync_at=now)
     if still is None:  # disconnected (or connected anew) meanwhile
         _last_read.pop(profile_id, None)
     return generations
